@@ -14,5 +14,18 @@
     }
   ],
   "token_rinnovato": null,
-  "token_scade": null
+  "token_scade": null,
+  "reel": [
+    {
+      "id": "nota-402448986",
+      "aggancio": "«Questa foto può far licenziare tutti i miei fotografi.»",
+      "link": "https://substack.com/@picwalk/note/c-402448986?utm_source=instagram&utm_medium=social",
+      "modo": "foto",
+      "punteggio": 6,
+      "di_prova": true,
+      "pubblicato": "2026-12-05T18:15:03+00:00",
+      "media_id": "18152568172606018",
+      "permalink": "https://www.instagram.com/reel/Dgk5gtGOTNt/"
+    }
+  ]
 }
