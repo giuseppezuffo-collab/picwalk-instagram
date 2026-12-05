@@ -1090,6 +1090,26 @@ def cmd_reel(prova: bool = False) -> None:
     print(f"✓ Reel pubblicato: {info.get('permalink') or uscito['id']}")
 
 
+def cmd_accessi() -> None:
+    """Diagnostica: cosa permette il token oltre alla pubblicazione. Stampa solo esiti e conteggi."""
+    token, io_ = token_valido()
+    ig_id = io_["user_id"]
+    prove = {
+        "profili altrui (business_discovery)": lambda: ig(
+            "GET", ig_id, token,
+            fields="business_discovery.username(natgeo){followers_count,media.limit(3){timestamp,like_count,comments_count,permalink}}"
+        )["business_discovery"]["media"]["data"],
+        "commenti sotto i propri post": lambda: ig(
+            "GET", f"{ig_id}/media", token, fields="id,comments_count,comments{id,timestamp}", limit=5)["data"],
+    }
+    for nome, prova in prove.items():
+        try:
+            dati = prova()
+            print(f"✓ {nome}: {len(dati)} elementi letti")
+        except (ErroreIG, KeyError) as e:
+            print(f"✗ {nome}: {e}")
+
+
 def cmd_reel_anteprima(solo: str | None = None) -> None:
     """Sul Mac: il video del reel che uscirebbe adesso (o di una nota precisa) in anteprime/."""
     scelta = scegli_reel(leggi_json(STATO, {"pubblicati": []}), solo)
@@ -1298,6 +1318,8 @@ if __name__ == "__main__":
         cmd_reel(prova="--prova" in args)
     elif comando == "reel-prepara":
         cmd_reel_prepara(forza="--forza" in args)
+    elif comando == "accessi":
+        cmd_accessi()
     elif comando == "reel-anteprima":
         cmd_reel_anteprima(args[1] if len(args) > 1 else None)
     else:
