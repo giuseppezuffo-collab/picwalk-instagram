@@ -7,6 +7,10 @@ Ogni giorno, la sera:
 
 Insieme al post esce una **storia** 9:16 con lo stesso aggancio. L'API non permette lo sticker con il link: per aggiungerlo a mano c'è la pagina <https://giuseppezuffo-collab.github.io/picwalk-instagram/storia.html> (da salvare sulla schermata Home del telefono), con il link dell'ultimo post e il bottone «Copia».
 
+Una volta a settimana esce anche un **reel** (dal sabato, `reel.giorno` in `config.json`: 0 = lunedì … 5 = sabato). Il Mac sceglie la nota degli ultimi 7 giorni che è piaciuta di più su Substack (un restack o un commento valgono due like) e la mette in coda in `media/reel.json`. GitHub crea il video 9:16 di 12–20 secondi: l'aggancio che entra riga per riga, poi la foto che si avvicina piano (o, per gli autori protetti, il seguito della nota) e una chiusura con «link in bio». Poi lo carica direttamente su Instagram. Esce come **reel di prova**: lo vede solo chi non ti segue, così i follower non rivedono la nota della settimana; dall'app puoi condividerlo anche con loro. Il video è muto. Se metti dei brani in una cartella `musica/` (mp3 o m4a, con licenza che ne permetta l'uso), ne usa uno a settimana, a rotazione.
+
+Le note che nel credito dichiarano la foto di **pubblico dominio** («[Foto: …, pubblico dominio]») escono con la foto anche se nominano un autore protetto.
+
 Il lavoro è diviso perché Substack risponde «403» ai server di GitHub, mentre dal Mac legge normalmente. Basta che il Mac sia acceso qualche minuto dopo le 18: se è in stop, il controllo parte al risveglio; se una sera resta spento, la sera dopo esce la nota più recente. Mai più di un post al giorno.
 
 ## Impostazione (una volta sola)
@@ -63,6 +67,7 @@ Niente. Quando serve:
 - **Un autore da proteggere**: aggiungilo a `autori_protetti.txt`.
 - **Cambiare l'invito, gli hashtag o i colori**: `config.json`.
 - **Vedere come uscirebbero le prossime**: `python3 picwalk_ig.py anteprima`, poi apri `anteprime/anteprime.html`.
+- **Reel**: accesi o spenti con `reel.attivo`; `reel.di_prova` a `false` li fa vedere anche ai follower; testi della chiusura in `reel.chiusura` e `reel.riga_chiusura`. Anteprima del video sul Mac (serve `pip3 install imageio-ffmpeg`): `python3 picwalk_ig.py reel-anteprima`, che lo scrive in `anteprime/`. Per mettere in coda subito il reel della settimana: `python3 picwalk_ig.py reel-prepara`. Su GitHub, *Actions → Instagram → Run workflow* con «Solo prova del reel» carica il video su Instagram senza pubblicarlo.
 
 ## Misura
 I link della pagina portano `utm_source=instagram` (`utm_medium=bio` per il bottone d'iscrizione): nelle statistiche di Substack si vede quanti arrivano e quanti si iscrivono da Instagram.
