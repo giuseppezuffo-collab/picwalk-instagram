@@ -1,0 +1,33 @@
+{
+  "substack_user_id": 362326015,
+  "substack_handle": "picwalk",
+  "pubblicazione": "https://picwalk.substack.com",
+  "utm": "utm_source=instagram&utm_medium=social",
+  "utm_bio": "utm_source=instagram&utm_medium=bio",
+
+  "repo_github": "giuseppezuffo-collab/picwalk-instagram",
+  "url_grezzo": "https://raw.githubusercontent.com/giuseppezuffo-collab/picwalk-instagram/main",
+  "pagina_link": "https://giuseppezuffo-collab.github.io/picwalk-instagram/",
+
+  "versione_api": "v23.0",
+  "finestra_ore": 36,
+  "giorni_rinnovo_token": 7,
+
+  "invito_nota": "👉 Questa e le altre note di Picwalk sono su Substack: link in bio.",
+  "invito_articolo": "👉 L’articolo completo è su Substack: link in bio.",
+  "riga_card_foto_protetta": "La foto e la storia completa sono su Substack · link in bio",
+  "riga_card_senza_foto": "La nota completa è su Substack · link in bio",
+  "riga_card_articolo": "L’articolo completo è su Substack · link in bio",
+  "piede_foto": "Continua su Substack · link in bio",
+
+  "occhiello_nota": "NOTA DEL GIORNO",
+  "occhiello_articolo": "L’ARTICOLO DELLA DOMENICA",
+
+  "hashtag": {
+    "consiglio": ["#fotografia", "#consiglifotografici", "#imparareafotografare", "#tecnicafotografica", "#fotografiaitaliana"],
+    "storia": ["#fotografia", "#storiadellafotografia", "#grandifotografi", "#culturafotografica", "#fotografiaitaliana"],
+    "articolo": ["#fotografia", "#storiadellafotografia", "#culturafotografica", "#newsletter", "#fotografiaitaliana"]
+  },
+
+  "colori": {"blu": "#143D59", "giallo": "#F4B41A", "carta": "#F4EFE6"}
+}

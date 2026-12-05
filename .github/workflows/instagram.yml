@@ -1,0 +1,67 @@
+name: Instagram
+
+on:
+  schedule:
+    # 17:30 UTC = 18:30 a Roma con l'ora solare, 19:30 con l'ora legale.
+    # GitHub può partire con qualche minuto di ritardo.
+    - cron: "30 17 * * *"
+  workflow_dispatch:
+    inputs:
+      forza:
+        description: "Pubblica anche se oggi è già uscito un post"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: instagram
+  cancel-in-progress: false
+
+jobs:
+  instagram:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      IG_TOKEN: ${{ secrets.IG_TOKEN }}
+      CHIAVE: ${{ secrets.CHIAVE }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Installa Pillow
+        run: pip install --quiet Pillow==11.3.0
+
+      - name: Imposta git
+        run: |
+          git config user.name "picwalk-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Controlla e rinnova il token
+        run: python picwalk_ig.py rinnova
+
+      - name: Prepara il post di oggi
+        id: prepara
+        run: python picwalk_ig.py prepara ${{ inputs.forza && '--forza' || '' }}
+
+      - name: Carica l'immagine (Instagram la scarica da qui)
+        if: steps.prepara.outputs.pronto == 'true'
+        run: |
+          git add media
+          git commit -m "Immagine Instagram $(date +%F)"
+          git push
+
+      - name: Pubblica su Instagram
+        if: steps.prepara.outputs.pronto == 'true'
+        run: python picwalk_ig.py pubblica
+
+      - name: Salva stato, token e pagina dei link
+        if: always()
+        run: |
+          git add stato.json index.html media segreti
+          git diff --cached --quiet || git commit -m "Instagram: stato del $(date +%F)"
+          git push

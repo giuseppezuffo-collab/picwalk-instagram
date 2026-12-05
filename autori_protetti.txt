@@ -1,0 +1,92 @@
+# Autori le cui foto sono ancora coperte da diritto d'autore.
+# Se il testo di una nota o di un articolo nomina uno di questi, su Instagram
+# esce la card tipografica (aggancio + «la foto è su Substack») invece della foto.
+# Un nome per riga, scritto come compare nei testi (maiuscole comprese).
+# Per forzare una scelta su una nota precisa usa scelte.json.
+#
+# Lasciati fuori di proposito: Dorothea Lange, Walker Evans, Arthur Rothstein,
+# Russell Lee, Marion Post Wolcott (le foto per la FSA sono di pubblico dominio),
+# e gli autori dell'Ottocento (Nadar, Atget, Muybridge, Daguerre, Niépce, Talbot).
+#
+# Fotografi
+Robert Capa
+Capa
+Cartier-Bresson
+Robert Frank
+Scianna
+Fan Ho
+Ghirri
+Giacomelli
+Berengo Gardin
+Salgado
+McCurry
+Erwitt
+Vivian Maier
+Diane Arbus
+Arbus
+Helmut Newton
+Ansel Adams
+Bourke-White
+Gordon Parks
+Eisenstaedt
+Doisneau
+Brassaï
+Kertész
+Koudelka
+Martin Parr
+Avedon
+Irving Penn
+Weegee
+Lartigue
+Willy Ronis
+Sabine Weiss
+Moriyama
+Araki
+Sugimoto
+Gursky
+Cindy Sherman
+Mapplethorpe
+Leibovitz
+Nachtwey
+Nick Ut
+Eddie Adams
+Joe Rosenthal
+Letizia Battaglia
+Lisetta Carmi
+Basilico
+Mimmo Jodice
+Franco Fontana
+Toscani
+Saul Leiter
+Meyerowitz
+Stephen Shore
+Eggleston
+Winogrand
+Friedlander
+Bruce Davidson
+Don McCullin
+Larry Burrows
+Alex Webb
+Paolo Pellegrin
+Harry Gruyaert
+Ernst Haas
+Edward Weston
+Paul Strand
+Steichen
+Man Ray
+Halsman
+Karsh
+Ugo Mulas
+Secchiaroli
+Nan Goldin
+Sally Mann
+Inge Morath
+Eve Arnold
+Lisette Model
+Bill Brandt
+Sebastião Salgado
+Steve McCurry
+Elliott Erwitt
+Henri Cartier-Bresson
+# Agenzie
+Magnum
