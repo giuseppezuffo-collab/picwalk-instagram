@@ -414,9 +414,16 @@ class ErroreIG(RuntimeError):
         self.codice = codice
 
 
+def token_instagram(token: str) -> bool:
+    """True per i token dell'accesso con Instagram (IGAA…), che scadono dopo 60 giorni.
+    Gli altri (EAA…, token di utente di sistema delle app nuove) non scadono e usano graph.facebook.com."""
+    return token.startswith("IG")
+
+
 def ig(metodo: str, percorso: str, token: str, **param) -> dict:
     v = CONF.get("versione_api", "").strip("/")
-    url = "https://graph.instagram.com/" + (v + "/" if v else "") + percorso.lstrip("/")
+    host = "graph.instagram.com" if token_instagram(token) else "graph.facebook.com"
+    url = f"https://{host}/" + (v + "/" if v else "") + percorso.lstrip("/")
     param["access_token"] = token
     dati = urllib.parse.urlencode(param).encode()
     if metodo == "GET":
@@ -465,13 +472,19 @@ def token_valido() -> tuple[str, dict]:
     ultimo = None
     for t in candidati:
         try:
-            return t, ig("GET", "me", t, fields="user_id,username")
+            if token_instagram(t):
+                return t, ig("GET", "me", t, fields="user_id,username")
+            io_ = ig("GET", CONF["ig_user_id"], t, fields="id,username")
+            return t, {"user_id": io_["id"], "username": io_.get("username")}
         except ErroreIG as e:
             ultimo = e
     raise SystemExit(f"Nessun token valido ({ultimo}). Rigenera il token nella app Meta e aggiorna IG_TOKEN.")
 
 
 def forse_rinnova(token: str, stato: dict) -> str:
+    if not token_instagram(token):
+        stato["token_scade"] = None  # token di utente di sistema: non scade, niente da rinnovare
+        return token
     ultimo = stato.get("token_rinnovato")
     oggi = ora_utc().date()
     if ultimo and (oggi - dt.date.fromisoformat(ultimo)).days < CONF["giorni_rinnovo_token"]:
@@ -538,7 +551,8 @@ def cmd_rinnova() -> None:
     token, io_ = token_valido()
     forse_rinnova(token, stato)
     scrivi_json(STATO, stato)
-    print(f"✓ Token valido per @{io_.get('username')}" + (f", scade il {stato['token_scade']}" if stato.get("token_scade") else ""))
+    scade = f", scade il {stato['token_scade']}" if stato.get("token_scade") else ", non scade"
+    print(f"✓ Token valido per @{io_.get('username')}{scade}")
 
 
 def cmd_prepara(forza: bool = False) -> None:

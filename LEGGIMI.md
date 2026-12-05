@@ -8,7 +8,7 @@ Ogni sera alle 18:30 (19:30 con l'ora legale) GitHub Actions:
 4. la pubblica su @picwalk.play con l'API ufficiale di Instagram;
 5. aggiorna la pagina dei link (`index.html`, servita da GitHub Pages) che va nella bio.
 
-Mai più di un post al giorno. Il token di Instagram si rinnova da solo ogni 7 giorni.
+Mai più di un post al giorno.
 
 ## Impostazione (una volta sola)
 
@@ -16,11 +16,15 @@ Mai più di un post al giorno. Il token di Instagram si rinnova da solo ogni 7 g
 App Instagram → profilo → ☰ → *Tipo di account e strumenti* → *Passa a un account professionale* → **Creator** (categoria: Fotografo o Blogger). Se è già professionale, salta.
 
 ### 2. App Meta e token
-1. Vai su <https://developers.facebook.com/apps> ed entra con il tuo Facebook.
-2. *Crea app* → caso d'uso **«Gestisci messaggi e contenuti su Instagram»** → nome, per esempio «Picwalk IG».
-3. Nel pannello dell'app: *Configurazione API con l'accesso a Instagram* → *Genera token d'accesso* → *Aggiungi account* → entra con **picwalk.play** e autorizza.
-   Se chiede di aggiungere l'account come tester: *Ruoli dell'app* → *Ruoli* → *Tester di Instagram*, poi accetta l'invito dall'app Instagram (*Impostazioni → Siti web e app → Inviti come tester*).
-4. Copia il token che compare: serve al punto 4. L'app può restare «in sviluppo»: per pubblicare sul tuo account non serve la revisione di Meta.
+Fatto il 5/12/2026: app **«Picwalk Pubblicazioni»** (Meta non accetta «IG» nei nomi), collegata al portfolio business picwalk.play. Per rifarlo:
+
+1. <https://developers.facebook.com/apps> → *Create App* → caso d'uso **«Manage messaging & content on Instagram»**.
+2. *Use cases* → *Customize* → *Permissions and features*: aggiungi `instagram_business_basic` e `instagram_business_content_publish`.
+3. *API setup with Unified login* (le app nuove non hanno più l'accesso con Instagram): collega il portfolio business, poi *Create new configuration* dal modello proposto.
+4. *App roles* → *Roles* → *Add People* → **Instagram Tester** → picwalk.play; l'invito si accetta su <https://www.instagram.com/accounts/manage_access/>.
+5. Torna a *API setup with Unified login* → *Generate access tokens* → *Generate token* accanto a picwalk.play, autorizza solo l'account Instagram e copia il token: serve al punto 4.
+
+È un token «di utente di sistema»: non scade, quindi non va rinnovato. Lo script riconosce da solo anche i vecchi token dell'accesso con Instagram (iniziano con `IG`) e in quel caso li rinnova ogni 7 giorni.
 
 ### 3. GitHub: repository
 Su <https://github.com/new>: nome **picwalk-instagram**, **pubblico** (Instagram scarica le immagini da un indirizzo pubblico), senza README. Poi si carica questa cartella.
