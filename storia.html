@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Link storia</title>
+<link rel="apple-touch-icon" href="asset/logo.png">
+<link rel="icon" href="asset/logo.png">
+<style>
+body { margin:0; background:#F4EFE6; color:#143D59; font:16px/1.45 system-ui, sans-serif; }
+main { max-width:480px; margin:0 auto; padding:24px 18px 40px; }
+h1 { font:700 22px Georgia, serif; margin:0 0 4px; }
+.data { margin:0 0 14px; opacity:.75; font-size:14px; }
+img { width:55%; border-radius:6px; display:block; margin:18px auto 8px; }
+.agg { font:18px/1.4 Georgia, serif; margin:14px 0; }
+button { width:100%; padding:18px; border:0; border-radius:12px; background:#143D59; color:#F4EFE6;
+  font:700 18px system-ui, sans-serif; }
+button.fatto { background:#F4B41A; color:#143D59; }
+input { width:100%; box-sizing:border-box; margin:10px 0; padding:10px; font-size:14px;
+  border:1px solid rgba(20,61,89,.3); border-radius:8px; background:#fff; color:#143D59; }
+.secondo { display:block; text-align:center; margin:6px 0 18px; color:#143D59; font-weight:700; }
+ol { padding-left:20px; } li { margin:6px 0; }
+.nota { font-size:13px; opacity:.75; }
+</style></head>
+<body><main>
+<h1>Link per la storia</h1>
+<p class="data">Uscito il 05/12 alle 15:39</p>
+<p class="agg">Quante foto hai nel telefono? Io 8.651. Quante ne riguardi?</p>
+<button id="copia">Copia il link della nota</button>
+<input id="link" value="https://substack.com/@picwalk/note/c-404226574?utm_source=instagram&amp;utm_medium=storia" readonly>
+<a class="secondo" href="https://www.instagram.com/p/Dgkg6uAH89Q/">Apri il post su Instagram</a>
+<ol><li>Copia il link qui sopra.</li>
+<li>Su Instagram apri il post, tocca l’aeroplanino e «Aggiungi alla storia».</li>
+<li>Aggiungi lo sticker «Link», incolla e pubblica.</li></ol>
+<img src="media/2026-12-05-nota-404226574.jpg" alt="">
+<p class="nota">Link per la nota con <code>utm_medium=storia</code>, così nelle statistiche di Substack si distingue dal resto.</p>
+</main>
+<script>
+const b = document.getElementById("copia"), i = document.getElementById("link");
+if (b) b.addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(i.value); }
+  catch (e) { i.select(); document.execCommand("copy"); }
+  b.textContent = "Copiato ✓"; b.classList.add("fatto");
+});
+</script>
+</body></html>

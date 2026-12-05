@@ -4,6 +4,7 @@
   "pubblicazione": "https://picwalk.substack.com",
   "utm": "utm_source=instagram&utm_medium=social",
   "utm_bio": "utm_source=instagram&utm_medium=bio",
+  "utm_storia": "utm_source=instagram&utm_medium=storia",
   "repo_github": "giuseppezuffo-collab/picwalk-instagram",
   "url_grezzo": "https://raw.githubusercontent.com/giuseppezuffo-collab/picwalk-instagram/main",
   "pagina_link": "https://giuseppezuffo-collab.github.io/picwalk-instagram/",
@@ -18,6 +19,7 @@
   "riga_card_senza_foto": "La nota completa è su Substack · link in bio",
   "riga_card_articolo": "L’articolo completo è su Substack · link in bio",
   "piede_foto": "Continua su Substack · link in bio",
+  "piede_storia": "Leggi il post · link in bio",
   "occhiello_nota": "NOTA DEL GIORNO",
   "occhiello_articolo": "L’ARTICOLO DELLA DOMENICA",
   "hashtag": {

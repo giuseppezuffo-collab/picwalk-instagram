@@ -5,6 +5,8 @@ Ogni giorno, la sera:
 1. **sul Mac**, ogni 15 minuti dalle 18 in poi, `picwalk_ig.py serata` legge le note pubblicate su Substack (API pubblica) e gli articoli (feed RSS), sceglie **un** post (l'articolo della domenica se è appena uscito, altrimenti la nota più recente delle ultime 36 ore), prepara l'immagine 4:5 (aggancio + foto, oppure card tipografica se il testo nomina un autore di `autori_protetti.txt` o se manca la foto) e la didascalia (testo della nota + invito + 5 hashtag), e li carica su GitHub;
 2. **su GitHub Actions**, l'arrivo di `media/prossimo.json` avvia la pubblicazione su @picwalk.play con l'API ufficiale di Instagram e aggiorna la pagina dei link (`index.html`, servita da GitHub Pages) che va nella bio.
 
+Insieme al post esce una **storia** 9:16 con lo stesso aggancio. L'API non permette lo sticker con il link: per aggiungerlo a mano c'è la pagina <https://giuseppezuffo-collab.github.io/picwalk-instagram/storia.html> (da salvare sulla schermata Home del telefono), con il link dell'ultimo post e il bottone «Copia».
+
 Il lavoro è diviso perché Substack risponde «403» ai server di GitHub, mentre dal Mac legge normalmente. Basta che il Mac sia acceso qualche minuto dopo le 18: se è in stop, il controllo parte al risveglio; se una sera resta spento, la sera dopo esce la nota più recente. Mai più di un post al giorno.
 
 ## Impostazione (una volta sola)

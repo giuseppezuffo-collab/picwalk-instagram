@@ -43,10 +43,13 @@ jobs:
       - name: Pubblica su Instagram
         run: python picwalk_ig.py pubblica
 
+      - name: Storia (se manca)
+        run: python picwalk_ig.py storia
+
       - name: Salva stato e pagina dei link
         if: always()
         run: |
-          git add stato.json index.html media segreti
+          git add stato.json index.html storia.html media segreti
           git diff --cached --quiet || git commit -m "Instagram: stato del $(date +%F)"
           git pull --rebase --quiet
           git push

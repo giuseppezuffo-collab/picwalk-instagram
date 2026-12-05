@@ -18,6 +18,7 @@ Comandi:
                                        ha lasciato in media/prossimo.json
   python3 picwalk_ig.py pagina         rigenera la pagina dei link (index.html)
   python3 picwalk_ig.py rinnova        controlla il token (e rinnova quelli che scadono)
+  python3 picwalk_ig.py storia         recupero: pubblica la storia del post di oggi se manca
   python3 picwalk_ig.py serata [--subito]
                                        sul Mac, dalle 18: prepara il post del giorno
                                        e lo carica su GitHub, che lo pubblica
@@ -331,9 +332,9 @@ def occhiello(d, testo, col_barra, col_testo, y=M):
     spaziato(d, M + 56, y, testo, font("Lato-Bold.ttf", 24), col_testo, 4)
 
 
-def piede(tela, d, col_testo, destra: str | None):
+def piede(tela, d, col_testo, destra: str | None, alt: int = H, basso: int = M):
     logo = Image.open(BASE / "asset" / "logo.png").convert("RGBA").resize((64, 64), Image.LANCZOS)
-    y = H - M - 64
+    y = alt - basso - 64
     tela.paste(logo, (M, y), logo)
     f = font("Lato-Bold.ttf", 26)
     spaziato(d, M + 82, y + 18, "PICWALK", f, col_testo, 5)
@@ -361,30 +362,35 @@ def incolla(tela, foto, box) -> None:
     tela.paste(foto.resize((nw, nh), Image.LANCZOS), (x0 + (bw - nw) // 2, y0 + (bh - nh) // 2))
 
 
-def rendi(el: dict, percorso: Path, modo: str, motivo: str) -> None:
+def rendi(el: dict, percorso: Path, modo: str, motivo: str, storia: bool = False) -> None:
+    """Post 4:5 (1080×1350) oppure storia 9:16 (1080×1920). Nella storia restano liberi
+    in alto e in basso i bordi che Instagram copre con il nome e con la barra delle risposte."""
     blu, giallo, carta = colore("blu"), colore("giallo"), colore("carta")
     articolo = el["tipo"] == "articolo"
     titolo = per_grafica(el["aggancio"])
     occ = CONF["occhiello_articolo"] if articolo else CONF["occhiello_nota"]
     larg = W - 2 * M
+    alt, alto, basso = (1920, 250, 300) if storia else (H, M, M)
+    destra = CONF["piede_storia"] if storia else CONF["piede_foto"]
 
     if modo == "foto":
-        tela = Image.new("RGB", (W, H), carta)
+        tela = Image.new("RGB", (W, alt), carta)
         d = ImageDraw.Draw(tela)
-        occhiello(d, occ, giallo, blu)
-        y = M + 62
-        f, righe, s = adatta(titolo, "LibreBaskerville.ttf", 700, larg, 250 if articolo else 330, 58, 34)
+        occhiello(d, occ, giallo, blu, alto)
+        y = alto + 62
+        alt_titolo = (330 if articolo else 420) if storia else (250 if articolo else 330)
+        f, righe, s = adatta(titolo, "LibreBaskerville.ttf", 700, larg, alt_titolo, 64 if storia else 58, 34)
         y = scrivi_righe(d, M, y, righe, f, s, blu)
         if articolo and el.get("sottotitolo"):
             fs, rs, ss = adatta(per_grafica(el["sottotitolo"]), "LibreBaskerville-Italic.ttf", 400, larg, 130, 30, 24)
             y = scrivi_righe(d, M, y + 14, rs, fs, ss, blu, 1.35)
         foto = carica_foto(el["immagine"], carta)
-        incolla(tela, foto, (M, y + 36, W - M, H - M - 64 - 40))
-        piede(tela, d, blu, CONF["piede_foto"])
+        incolla(tela, foto, (M, y + 36, W - M, alt - basso - 64 - 40))
+        piede(tela, d, blu, destra, alt, basso)
     else:
-        tela = Image.new("RGB", (W, H), blu)
+        tela = Image.new("RGB", (W, alt), blu)
         d = ImageDraw.Draw(tela)
-        occhiello(d, occ, giallo, giallo)
+        occhiello(d, occ, giallo, giallo, alto)
         if articolo:
             riga = CONF["riga_card_articolo"]
         elif motivo == "senza foto":
@@ -400,7 +406,7 @@ def rendi(el: dict, percorso: Path, modo: str, motivo: str) -> None:
         fr = font("Lato-Regular.ttf", 34)
         righe_riga = a_capo(riga, fr, larg)
         blocco += 56 + 6 + 40 + len(righe_riga) * 46
-        y = max(M + 110, (H - 64 - M - blocco) // 2 + 20)
+        y = max(alto + 110, alto + (alt - alto - basso - 64 - blocco) // 2 + 20)
         y = scrivi_righe(d, M, y, righe, f, s, carta, 1.27)
         if sott:
             y = scrivi_righe(d, M, y + 24, sott[1], sott[0], sott[2], carta, 1.35)
@@ -410,7 +416,7 @@ def rendi(el: dict, percorso: Path, modo: str, motivo: str) -> None:
         for r in righe_riga:
             d.text((M, y), r, font=fr, fill=carta)
             y += 46
-        piede(tela, d, carta, None)
+        piede(tela, d, carta, None, alt, basso)  # la riga sopra dice già dove andare
 
     percorso.parent.mkdir(parents=True, exist_ok=True)
     tela.save(percorso, "JPEG", quality=90, optimize=True, progressive=False)
@@ -623,12 +629,43 @@ def cmd_prepara(forza: bool = False) -> None:
     el, modo, motivo = articoli[0] if articoli else max(candidati, key=lambda c: c[0]["data"])
     nome = f"{da_iso(el['data']).astimezone(ROMA):%Y-%m-%d}-{el['id']}.jpg"[:120]
     rendi(el, MEDIA / nome, modo, motivo)
+    nome_storia = nome[:-4] + "-storia.jpg"
+    rendi(el, MEDIA / nome_storia, modo, motivo, storia=True)
     scrivi_json(PROSSIMO, {
         "elemento": el, "modo": modo, "motivo": motivo,
-        "immagine": f"media/{nome}", "didascalia": didascalia(el),
+        "immagine": f"media/{nome}", "storia": f"media/{nome_storia}", "didascalia": didascalia(el),
     })
     output_github("pronto", "true")
     print(f"✓ Pronto: {el['id']} ({modo}{', ' + motivo if motivo else ''}) → media/{nome}")
+
+
+def _pubblica_storia(ig_id: str, token: str, immagine: str) -> str | None:
+    try:
+        url_storia = CONF["url_grezzo"].rstrip("/") + "/" + immagine
+        attendi_url(url_storia)
+        c = ig("POST", f"{ig_id}/media", token, image_url=url_storia, media_type="STORIES")
+        attendi_contenitore(c["id"], token)
+        sid = ig("POST", f"{ig_id}/media_publish", token, creation_id=c["id"])["id"]
+        print("✓ Storia pubblicata.")
+        return sid
+    except (ErroreIG, SystemExit) as e:
+        print(f"⚠ Storia non pubblicata (il post è uscito): {e}")
+        return None
+
+
+def cmd_storia() -> None:
+    """Recupero: pubblica la storia del post di oggi se manca (immagine «-storia.jpg» già in media/)."""
+    stato = leggi_json(STATO, {"pubblicati": []})
+    if not stato["pubblicati"]:
+        return
+    v = stato["pubblicati"][-1]
+    immagine = v["immagine"][:-4] + "-storia.jpg"
+    oggi = ora_utc().astimezone(ROMA).date()
+    if v.get("storia_id") or da_iso(v["pubblicato"]).astimezone(ROMA).date() != oggi or not (BASE / immagine).exists():
+        return
+    token, io_ = token_valido()
+    v["storia_id"] = _pubblica_storia(io_["user_id"], token, immagine)
+    scrivi_json(STATO, stato)
 
 
 def cmd_pubblica() -> None:
@@ -650,12 +687,13 @@ def cmd_pubblica() -> None:
         info = ig("GET", uscito["id"], token, fields="permalink")
     except ErroreIG:
         info = {}
+    storia_id = _pubblica_storia(ig_id, token, p["storia"]) if p.get("storia") else None
     el = p["elemento"]
     stato["pubblicati"].append({
         "id": el["id"], "tipo": el["tipo"], "modo": p["modo"],
         "aggancio": el["aggancio"], "link": el["link"], "immagine": p["immagine"],
         "pubblicato": ora_utc().isoformat(timespec="seconds"),
-        "media_id": uscito["id"], "permalink": info.get("permalink"),
+        "media_id": uscito["id"], "permalink": info.get("permalink"), "storia_id": storia_id,
     })
     scrivi_json(STATO, stato)
     PROSSIMO.unlink()
@@ -720,11 +758,73 @@ h2 {{ font:700 13px system-ui, sans-serif; letter-spacing:.14em; text-transform:
 """
 
 
+def _storia_html(v: dict | None) -> str:
+    """Pagina per Giuseppe, da salvare sulla schermata Home: il link dell'ultimo post,
+    da copiare nello sticker «Link» di una storia fatta a mano."""
+    blu, giallo, carta = CONF["colori"]["blu"], CONF["colori"]["giallo"], CONF["colori"]["carta"]
+    if v:
+        link = v["link"].replace(CONF["utm"], CONF["utm_storia"])
+        quando = da_iso(v["pubblicato"]).astimezone(ROMA)
+        tipo = "l’articolo" if v["tipo"] == "articolo" else "la nota"
+        post = (f'<a class="secondo" href="{html.escape(v["permalink"])}">Apri il post su Instagram</a>'
+                if v.get("permalink") else "")
+        corpo = f"""<p class="data">Uscito il {quando:%d/%m alle %H:%M}</p>
+<p class="agg">{html.escape(v["aggancio"])}</p>
+<button id="copia">Copia il link del{'l’articolo' if v["tipo"] == "articolo" else 'la nota'}</button>
+<input id="link" value="{html.escape(link)}" readonly>
+{post}
+<ol><li>Copia il link qui sopra.</li>
+<li>Su Instagram apri il post, tocca l’aeroplanino e «Aggiungi alla storia».</li>
+<li>Aggiungi lo sticker «Link», incolla e pubblica.</li></ol>
+<img src="{html.escape(v["immagine"])}" alt="">
+<p class="nota">Link per {tipo} con <code>utm_medium=storia</code>, così nelle statistiche di Substack si distingue dal resto.</p>"""
+    else:
+        corpo = '<p class="agg">Ancora nessun post.</p>'
+    return f"""<!doctype html>
+<html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Link storia</title>
+<link rel="apple-touch-icon" href="asset/logo.png">
+<link rel="icon" href="asset/logo.png">
+<style>
+body {{ margin:0; background:{carta}; color:{blu}; font:16px/1.45 system-ui, sans-serif; }}
+main {{ max-width:480px; margin:0 auto; padding:24px 18px 40px; }}
+h1 {{ font:700 22px Georgia, serif; margin:0 0 4px; }}
+.data {{ margin:0 0 14px; opacity:.75; font-size:14px; }}
+img {{ width:55%; border-radius:6px; display:block; margin:18px auto 8px; }}
+.agg {{ font:18px/1.4 Georgia, serif; margin:14px 0; }}
+button {{ width:100%; padding:18px; border:0; border-radius:12px; background:{blu}; color:{carta};
+  font:700 18px system-ui, sans-serif; }}
+button.fatto {{ background:{giallo}; color:{blu}; }}
+input {{ width:100%; box-sizing:border-box; margin:10px 0; padding:10px; font-size:14px;
+  border:1px solid rgba(20,61,89,.3); border-radius:8px; background:#fff; color:{blu}; }}
+.secondo {{ display:block; text-align:center; margin:6px 0 18px; color:{blu}; font-weight:700; }}
+ol {{ padding-left:20px; }} li {{ margin:6px 0; }}
+.nota {{ font-size:13px; opacity:.75; }}
+</style></head>
+<body><main>
+<h1>Link per la storia</h1>
+{corpo}
+</main>
+<script>
+const b = document.getElementById("copia"), i = document.getElementById("link");
+if (b) b.addEventListener("click", async () => {{
+  try {{ await navigator.clipboard.writeText(i.value); }}
+  catch (e) {{ i.select(); document.execCommand("copy"); }}
+  b.textContent = "Copiato ✓"; b.classList.add("fatto");
+}});
+</script>
+</body></html>
+"""
+
+
 def cmd_pagina() -> None:
     stato = leggi_json(STATO, {"pubblicati": []})
     voci = list(reversed(stato["pubblicati"]))[:15]
     PAGINA.write_text(_pagina_html(voci), encoding="utf-8")
-    print(f"✓ Pagina dei link aggiornata ({len(voci)} voci).")
+    (BASE / "storia.html").write_text(_storia_html(voci[0] if voci else None), encoding="utf-8")
+    print(f"✓ Pagina dei link aggiornata ({len(voci)} voci) e pagina della storia.")
 
 
 def cmd_anteprima(n: int = 7) -> None:
@@ -783,6 +883,8 @@ if __name__ == "__main__":
         cmd_pagina()
     elif comando == "rinnova":
         cmd_rinnova()
+    elif comando == "storia":
+        cmd_storia()
     elif comando == "serata":
         cmd_serata(subito="--subito" in args)
     else:
