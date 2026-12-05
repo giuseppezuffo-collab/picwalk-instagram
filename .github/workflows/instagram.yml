@@ -1,12 +1,18 @@
 name: Instagram
 
 # Substack non risponde ai server di GitHub: il post lo prepara il Mac («serata»)
-# e lo carica in media/prossimo.json. Questo flusso parte da lì e lo pubblica.
+# e lo carica in media/prossimo.json (il reel della settimana in media/reel.json).
+# Questo flusso parte da lì e li pubblica.
 on:
   push:
     branches: [main]
-    paths: ["media/prossimo.json"]
+    paths: ["media/prossimo.json", "media/reel.json"]
   workflow_dispatch:
+    inputs:
+      prova_reel:
+        description: "Solo prova del reel: lo carica su Instagram senza pubblicarlo"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -29,8 +35,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Installa Pillow
-        run: pip install --quiet Pillow==11.3.0
+      - name: Installa Pillow e ffmpeg
+        run: pip install --quiet Pillow==11.3.0 imageio-ffmpeg==0.6.0
 
       - name: Imposta git
         run: |
@@ -41,10 +47,16 @@ jobs:
         run: python picwalk_ig.py rinnova
 
       - name: Pubblica su Instagram
+        if: ${{ !inputs.prova_reel }}
         run: python picwalk_ig.py pubblica
 
       - name: Storia (se manca)
+        if: ${{ !inputs.prova_reel }}
         run: python picwalk_ig.py storia
+
+      - name: Reel (se in coda)
+        if: ${{ !cancelled() }}
+        run: python picwalk_ig.py reel ${{ inputs.prova_reel && '--prova' || '' }}
 
       - name: Salva stato e pagina dei link
         if: always()

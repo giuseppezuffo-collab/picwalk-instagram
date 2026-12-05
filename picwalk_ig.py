@@ -21,7 +21,15 @@ Comandi:
   python3 picwalk_ig.py storia         recupero: pubblica la storia del post di oggi se manca
   python3 picwalk_ig.py serata [--subito]
                                        sul Mac, dalle 18: prepara il post del giorno
+                                       (e, nel giorno dei reel, il reel della settimana)
                                        e lo carica su GitHub, che lo pubblica
+  python3 picwalk_ig.py reel-anteprima [nota-ID]
+                                       sul Mac: il video del reel in anteprime/, senza pubblicare
+                                       (serve ffmpeg: pip install imageio-ffmpeg)
+  python3 picwalk_ig.py reel-prepara [--forza]
+                                       sul Mac: mette subito in coda il reel della settimana
+  python3 picwalk_ig.py reel [--prova] su GitHub: crea il video e pubblica il reel in coda
+                                       (--prova lo carica su Instagram senza pubblicarlo)
 
 Segreti (solo per «pubblica», come variabili d'ambiente):
   IG_TOKEN  token lungo di Instagram, serve solo la prima volta
@@ -37,8 +45,10 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -46,7 +56,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 BASE = Path(__file__).resolve().parent
 CONF = json.loads((BASE / "config.json").read_text(encoding="utf-8"))
@@ -63,6 +73,8 @@ try:
 except Exception:  # senza database dei fusi: ora solare fissa
     ROMA = dt.timezone(dt.timedelta(hours=1))
 SEGNO_SERATA = BASE / ".ultima_serata"  # sul Mac: giorno dell'ultimo post caricato
+REEL = MEDIA / "reel.json"
+SEGNO_REEL = BASE / ".ultimo_reel"  # sul Mac: settimana dell'ultimo reel caricato
 
 
 # ───────────────────────── utilità ─────────────────────────
@@ -151,6 +163,9 @@ def leggi_note(limite: int = 20) -> list[dict]:
             "aggancio": aggancio(testo),
             "immagine": immagine,
             "link": con_utm(f"https://substack.com/@{CONF['substack_handle']}/note/c-{c['id']}"),
+            "reazioni": c.get("reaction_count") or 0,
+            "restack": c.get("restacks") or 0,
+            "commenti": c.get("children_count") or 0,
         })
     return note
 
@@ -223,6 +238,8 @@ def scegli_modo(el: dict) -> tuple[str, str]:
     if not el.get("immagine"):
         return "card", "senza foto"
     testo = " ".join([el.get("titolo", ""), el.get("sottotitolo", ""), el["testo"]])
+    if re.search(r"\[\s*foto[^\]]*pubblico dominio", testo, re.I):  # lo dice la riga del credito: si può mostrare
+        return "foto", "pubblico dominio"
     for nome in autori_protetti():
         if re.search(r"(?<![\w-])" + re.escape(nome) + r"(?![\w-])", testo):
             return "card", f"nomina {nome}"
@@ -244,14 +261,14 @@ def togli_menzioni(testo: str) -> str:
     return re.sub(r"(?<!\S)@(?=\w)", "", testo)
 
 
-def didascalia(el: dict) -> str:
+def didascalia(el: dict, invito: str | None = None) -> str:
     tag = " ".join(CONF["hashtag"][categoria(el)][:5])
     if el["tipo"] == "articolo":
         corpo = "\n\n".join(x for x in (el["titolo"], el["sottotitolo"], el["testo"]) if x)
-        invito = CONF["invito_articolo"]
+        invito = invito or CONF["invito_articolo"]
     else:
         corpo = el["testo"]
-        invito = CONF["invito_nota"]
+        invito = invito or CONF["invito_nota"]
     corpo = togli_menzioni(corpo)
     coda = f"\n\n{invito}\n\n{tag}"
     spazio = 2100 - len(coda)
@@ -422,6 +439,213 @@ def rendi(el: dict, percorso: Path, modo: str, motivo: str, storia: bool = False
     tela.save(percorso, "JPEG", quality=90, optimize=True, progressive=False)
 
 
+# ───────────────────────── reel ─────────────────────────
+# Video 9:16 (1080×1920, 30 fotogrammi al secondo) fatto di tre scene in dissolvenza:
+# l'aggancio che entra riga per riga, la foto con un lento avvicinamento (oppure, per le
+# card, il seguito della nota) e la chiusura con l'invito. Testi lontani dai bordi che
+# Instagram copre nei reel: in alto il titolo, in basso la didascalia, a destra i bottoni.
+
+FPS, RH = 30, 1920
+R_ALTO, R_BASSO, R_DESTRA = 280, 470, 150
+DISSOLVENZA = 0.5
+
+
+def _morbido(x: float) -> float:
+    x = min(1.0, max(0.0, x))
+    return 1 - (1 - x) ** 3
+
+
+def _lettura(testo: str) -> float:
+    """Secondi per leggere il testo, circa 20 caratteri al secondo."""
+    return min(6.0, max(1.8, len(testo) / 20))
+
+
+class _Entrata:
+    """Righe di testo che entrano una alla volta, con una dissolvenza e una piccola salita."""
+
+    def __init__(self, righe, f, size, col, x, y, interl, inizio=0.2, passo=0.3, durata=0.55):
+        alt = int(size * interl)
+        self.col, self.durata, self.pezzi = col, durata, []
+        for i, r in enumerate(righe):
+            m = Image.new("L", (int(f.getlength(r)) + 6, int(size * 1.5)), 0)
+            ImageDraw.Draw(m).text((0, 0), r, font=f, fill=255)
+            self.pezzi.append((m, x, y + i * alt, inizio + i * passo))
+        self.fine = self.pezzi[-1][3] + durata if self.pezzi else inizio
+
+    def disegna(self, tela, t: float) -> None:
+        for m, x, y, t0 in self.pezzi:
+            a = _morbido((t - t0) / self.durata)
+            if a <= 0:
+                continue
+            y += int(round(30 * (1 - a)))
+            maschera = m if a >= 1 else m.point(lambda v, a=a: int(v * a))
+            tela.paste(self.col, (x, y, x + m.width, y + m.height), maschera)
+
+
+def _scena_testo(testo: str, sfondo, col, occ: str | None, col_occ, corsivo: bool = False):
+    larg = W - M - R_DESTRA
+    file, peso, da = ("LibreBaskerville-Italic.ttf", 400, 64) if corsivo else ("LibreBaskerville.ttf", 700, 92)
+    testo = per_grafica(testo)
+    f, righe, s = adatta(testo, file, peso, larg, 880, da, 40, 1.3)
+    blocco = len(righe) * int(s * 1.3)
+    alto, basso = R_ALTO + 100, RH - R_BASSO
+    y = alto + max(0, (basso - alto - blocco) // 2 - 30)
+    fondo = Image.new("RGB", (W, RH), sfondo)
+    if occ:
+        occhiello(ImageDraw.Draw(fondo), occ, colore("giallo"), col_occ, R_ALTO)
+    entrata = _Entrata(righe, f, s, col, M, y, 1.3)
+
+    def fotogramma(t: float) -> Image.Image:
+        tela = fondo.copy()
+        entrata.disegna(tela, t)
+        return tela
+
+    return entrata.fine + _lettura(testo) + DISSOLVENZA, fotogramma, entrata.fine + 0.3
+
+
+def _scena_foto(foto: Image.Image, durata: float = 5.5):
+    """La foto intera, che si avvicina piano (7%), su un fondo fatto con la foto stessa sfocata."""
+    alto, basso = 220, RH - 420
+    s = min((W - 96) / foto.width, (basso - alto) / foto.height)
+    bw, bh = int(foto.width * s), int(foto.height * s)
+    x0, y0 = (W - bw) // 2, alto + (basso - alto - bh) // 2
+    margine = 1.12  # la sorgente è un po' più grande del riquadro: l'avvicinamento non sgrana
+    sorgente = foto.resize((int(bw * margine), int(bh * margine)), Image.LANCZOS)
+    fondo = ImageOps.fit(foto, (W // 10, RH // 10), Image.LANCZOS).filter(ImageFilter.GaussianBlur(4))
+    fondo = Image.blend(fondo.resize((W, RH), Image.BICUBIC), Image.new("RGB", (W, RH), colore("blu")), 0.6)
+
+    def fotogramma(t: float) -> Image.Image:
+        a = margine / (1.0 + 0.07 * min(1.0, t / durata))
+        cx, cy = sorgente.width / 2, sorgente.height / 2
+        quadro = sorgente.transform((bw, bh), Image.Transform.AFFINE,
+                                    (a, 0, cx - a * bw / 2, 0, a, cy - a * bh / 2),
+                                    resample=Image.Resampling.BICUBIC)
+        tela = fondo.copy()
+        tela.paste(quadro, (x0, y0))
+        return tela
+
+    return durata, fotogramma, None
+
+
+def _scena_chiusura(sfondo, col):
+    r = CONF["reel"]
+    larg = W - M - R_DESTRA
+    fondo = Image.new("RGB", (W, RH), sfondo)
+    d = ImageDraw.Draw(fondo)
+    f, righe, s = adatta(r["chiusura"], "LibreBaskerville.ttf", 700, larg, 420, 78, 44, 1.25)
+    fr = font("Lato-Regular.ttf", 40)
+    righe_r = a_capo(r["riga_chiusura"], fr, larg)
+    blocco = 140 + 56 + len(righe) * int(s * 1.25) + 44 + 6 + 44 + len(righe_r) * 56
+    y = R_ALTO + max(0, (RH - R_BASSO - R_ALTO - blocco) // 2)
+    logo = Image.open(BASE / "asset" / "logo.png").convert("RGBA").resize((140, 140), Image.LANCZOS)
+    fondo.paste(logo, (M, y), logo)
+    spaziato(d, M + 166, y + 52, "PICWALK", font("Lato-Bold.ttf", 36), col, 6)
+    y = scrivi_righe(d, M, y + 140 + 56, righe, f, s, col, 1.25) + 44
+    d.rectangle([M, y, M + 96, y + 6], fill=colore("giallo"))
+    y += 50
+    for riga in righe_r:
+        d.text((M, y), riga, font=fr, fill=col)
+        y += 56
+    return 3.2, (lambda t: fondo), None
+
+
+def seguito(el: dict, massimo: int = 180) -> str:
+    """Per le card: le frasi che vengono dopo l'aggancio, troncate con «…»."""
+    testo = togli_menzioni(el["testo"]).strip()
+    primo, _, resto = testo.partition("\n")
+    resto = " ".join(p.strip() for p in resto.split("\n") if p.strip())
+    if not resto:
+        return ""
+    out = ""
+    for frase in re.split(r"(?<=[.?!…»])\s+", resto):
+        if len(out) + len(frase) + 1 > massimo:
+            break
+        out = (out + " " + frase).strip()
+    if not out:
+        out = resto[:massimo].rsplit(" ", 1)[0]
+    if len(out) < len(resto) and not out.endswith((".", "?", "!", "…", "»")):
+        out += " …"
+    return out
+
+
+def _ffmpeg() -> str:
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except ImportError:
+        pass
+    exe = shutil.which("ffmpeg")
+    if not exe:
+        raise SystemExit("Per i reel serve ffmpeg: pip install imageio-ffmpeg")
+    return exe
+
+
+def _musica() -> Path | None:
+    """Un brano dalla cartella musica/ (a rotazione, uno a settimana), se c'è."""
+    cartella = BASE / "musica"
+    brani = sorted(p for p in cartella.glob("*") if p.suffix.lower() in (".mp3", ".m4a", ".aac", ".wav")) \
+        if cartella.is_dir() else []
+    return brani[ora_utc().isocalendar()[1] % len(brani)] if brani else None
+
+
+def rendi_reel(el: dict, modo: str, foto: Path | None, uscita: Path) -> tuple[float, int]:
+    """Scrive il reel in «uscita» (MP4 H.264 + AAC). Restituisce durata e istante della copertina (ms)."""
+    blu, giallo, carta = colore("blu"), colore("giallo"), colore("carta")
+    occ = CONF["reel"]["occhiello"]
+    if modo == "foto":
+        scene = [_scena_testo(el["aggancio"], carta, blu, occ, blu),
+                 _scena_foto(Image.open(foto).convert("RGB")),
+                 _scena_chiusura(blu, carta)]
+    else:
+        scene = [_scena_testo(el["aggancio"], blu, carta, occ, giallo)]
+        if seguito(el):
+            scene.append(_scena_testo(seguito(el), blu, carta, occ, giallo, corsivo=True))
+        scene.append(_scena_chiusura(carta, blu))
+    inizi, t = [], 0.0
+    for durata, _, _ in scene:
+        inizi.append(t)
+        t += durata - DISSOLVENZA
+    totale = t + DISSOLVENZA
+    copertina = int(scene[0][2] * 1000)
+
+    cmd = [_ffmpeg(), "-y", "-loglevel", "error",
+           "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{RH}", "-framerate", str(FPS), "-i", "-"]
+    brano = _musica()
+    if brano:
+        cmd += ["-stream_loop", "-1", "-i", str(brano),
+                "-af", f"afade=t=in:d=0.8,afade=t=out:st={max(0.0, totale - 1.8):.2f}:d=1.8"]
+    else:
+        cmd += ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"]
+    cmd += ["-map", "0:v", "-map", "1:a", "-t", f"{totale:.3f}",
+            "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-maxrate", "12M", "-bufsize", "24M",
+            "-pix_fmt", "yuv420p", "-profile:v", "high", "-level", "4.2", "-g", str(FPS * 2),
+            "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2",
+            "-use_editlist", "0", "-movflags", "+faststart", str(uscita)]
+    uscita.parent.mkdir(parents=True, exist_ok=True)
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    try:
+        for i in range(int(round(totale * FPS))):
+            t = i / FPS
+            k = max(j for j, t0 in enumerate(inizi) if t0 <= t)
+            im = scene[k][1](t - inizi[k])
+            if k > 0 and t - inizi[k] < DISSOLVENZA:
+                im = Image.blend(scene[k - 1][1](t - inizi[k - 1]), im, (t - inizi[k]) / DISSOLVENZA)
+            proc.stdin.write(im.tobytes())
+    finally:
+        proc.stdin.close()
+        proc.wait()
+    if proc.returncode != 0:
+        raise SystemExit(f"ffmpeg non è riuscito a creare il reel (codice {proc.returncode}).")
+    return totale, copertina
+
+
+def salva_foto_reel(el: dict, percorso: Path) -> None:
+    im = carica_foto(el["immagine"], colore("carta"))
+    im.thumbnail((2000, 2000), Image.LANCZOS)
+    percorso.parent.mkdir(parents=True, exist_ok=True)
+    im.save(percorso, "JPEG", quality=90)
+
+
 # ───────────────────────── Instagram ─────────────────────────
 
 class ErroreIG(RuntimeError):
@@ -548,15 +772,35 @@ def attendi_url(url: str, secondi: int = 180) -> None:
         time.sleep(10)
 
 
-def attendi_contenitore(cid: str, token: str) -> None:
-    for _ in range(30):
-        st = ig("GET", cid, token, fields="status_code").get("status_code")
+def attendi_contenitore(cid: str, token: str, giri: int = 30, pausa: int = 5) -> None:
+    for _ in range(giri):
+        r = ig("GET", cid, token, fields="status_code,status")
+        st = r.get("status_code")
         if st == "FINISHED":
             return
         if st in ("ERROR", "EXPIRED"):
-            raise SystemExit(f"Instagram ha rifiutato l'immagine (stato {st}).")
-        time.sleep(5)
-    raise SystemExit("Instagram non ha finito di elaborare l'immagine in tempo.")
+            raise SystemExit(f"Instagram ha rifiutato il contenuto (stato {st}: {r.get('status')}).")
+        time.sleep(pausa)
+    raise SystemExit("Instagram non ha finito di elaborare il contenuto in tempo.")
+
+
+def carica_video(ig_id: str, token: str, video: Path, **param) -> str:
+    """Reel caricato direttamente dal file («resumable upload»): il video non deve stare
+    su un indirizzo pubblico. Restituisce l'id del contenitore, ancora da pubblicare."""
+    c = ig("POST", f"{ig_id}/media", token, media_type="REELS", upload_type="resumable", **param)
+    v = CONF.get("versione_api", "").strip("/")
+    uri = c.get("uri") or f"https://rupload.facebook.com/ig-api-upload/{v}/{c['id']}"
+    dati = video.read_bytes()
+    req = urllib.request.Request(uri, data=dati, method="POST", headers={
+        "Authorization": f"OAuth {token}", "offset": "0", "file_size": str(len(dati)), "User-Agent": UA})
+    try:
+        with urllib.request.urlopen(req, timeout=300) as r:
+            esito = json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        raise ErroreIG(f"caricamento del video {e.code}: {e.read().decode(errors='replace')[:300]}")
+    if not esito.get("success"):
+        raise ErroreIG(f"caricamento del video non riuscito: {str(esito)[:300]}")
+    return c["id"]
 
 
 # ───────────────────────── comandi ─────────────────────────
@@ -569,31 +813,40 @@ def _git(*argomenti: str) -> str:
 
 
 def cmd_serata(subito: bool = False) -> None:
-    """Sul Mac, ogni 15 minuti: dall'ora di «ora_sera» prepara il post del giorno e lo carica
-    su GitHub; il push di media/prossimo.json avvia la pubblicazione. Al massimo uno al giorno."""
+    """Sul Mac, ogni 15 minuti: dall'ora di «ora_sera» prepara il post del giorno (e, dal giorno
+    dei reel, il reel della settimana) e lo carica su GitHub; il push di media/prossimo.json
+    o di media/reel.json avvia la pubblicazione. Al massimo un post al giorno e un reel a settimana."""
     adesso = ora_utc().astimezone(ROMA)
-    oggi = adesso.date().isoformat()
-    if not subito:
-        if adesso.hour < CONF.get("ora_sera", 18):
-            return
-        if SEGNO_SERATA.exists() and SEGNO_SERATA.read_text().strip() == oggi:
-            return
+    oggi, settimana = adesso.date().isoformat(), _settimana(adesso)
+    if not subito and adesso.hour < CONF.get("ora_sera", 18):
+        return
+    fare_post = subito or _segno(SEGNO_SERATA) != oggi
+    fare_reel = _reel_in_programma(adesso) and _segno(SEGNO_REEL) != settimana
+    if not (fare_post or fare_reel):
+        return
     print(f"[{adesso:%Y-%m-%d %H:%M}] controllo serale")
     _git("pull", "--rebase", "--quiet")
-    if PROSSIMO.exists():
-        PROSSIMO.unlink()  # un eventuale avanzo di un giro non riuscito
-    cmd_prepara()
-    if PROSSIMO.exists():
+    post = reel = False
+    if fare_post:
+        if PROSSIMO.exists():
+            PROSSIMO.unlink()  # un eventuale avanzo di un giro non riuscito
+        cmd_prepara()
+        post = PROSSIMO.exists()
+        if not post:
+            _git("checkout", "--", "media")
+    if fare_reel:
+        reel = cmd_prepara_reel()
+    if post or reel:
         _git("add", "media")
-        _git("commit", "--quiet", "-m", f"Post Instagram del {oggi}")
+        cosa = " e ".join(n for n, fatto in (("post", post), ("reel", reel)) if fatto)
+        _git("commit", "--quiet", "-m", f"Instagram: {cosa} del {oggi}")
         _git("push", "--quiet")
-        SEGNO_SERATA.write_text(oggi)
         print("✓ Caricato su GitHub: la pubblicazione su Instagram parte da lì.")
-        return
-    _git("checkout", "--", "media")
     stato = leggi_json(STATO, {"pubblicati": []})
-    if any(da_iso(x["pubblicato"]).astimezone(ROMA).date().isoformat() == oggi for x in stato["pubblicati"]):
+    if post or any(da_iso(x["pubblicato"]).astimezone(ROMA).date().isoformat() == oggi for x in stato["pubblicati"]):
         SEGNO_SERATA.write_text(oggi)
+    if fare_reel and (reel or REEL.exists() or _reel_della_settimana(stato, adesso)):
+        SEGNO_REEL.write_text(settimana)
 
 
 def cmd_rinnova() -> None:
@@ -699,6 +952,160 @@ def cmd_pubblica() -> None:
     PROSSIMO.unlink()
     cmd_pagina()
     print(f"✓ Pubblicato: {info.get('permalink') or uscito['id']}")
+
+
+def _segno(p: Path) -> str:
+    return p.read_text().strip() if p.exists() else ""
+
+
+def _settimana(quando: dt.datetime) -> str:
+    anno, sett, _ = quando.isocalendar()
+    return f"{anno}-W{sett:02d}"
+
+
+def _reel_della_settimana(stato: dict, adesso: dt.datetime) -> bool:
+    return any(_settimana(da_iso(x["pubblicato"]).astimezone(ROMA)) == _settimana(adesso)
+               for x in stato.get("reel", []))
+
+
+def _reel_in_programma(adesso: dt.datetime) -> bool:
+    r = CONF.get("reel", {})
+    return bool(r.get("attivo")) and adesso.weekday() >= r.get("giorno", 5)
+
+
+def punteggio(el: dict) -> int:
+    """Quanto è piaciuta la nota su Substack: un restack o un commento valgono due like."""
+    return el.get("reazioni", 0) + 2 * (el.get("restack", 0) + el.get("commenti", 0))
+
+
+def scegli_reel(stato: dict, solo: str | None = None):
+    """La nota degli ultimi giorni che è piaciuta di più (a parità, quella con la foto)."""
+    fatti = {x["id"] for x in stato.get("reel", [])}
+    limite = dt.timedelta(days=CONF["reel"].get("giorni_scelta", 7))
+    candidati = []
+    for el in leggi_note(30):
+        if solo:
+            if el["id"] != solo:
+                continue
+        elif el["id"] in fatti or ora_utc() - da_iso(el["data"]) > limite:
+            continue
+        modo, motivo = scegli_modo(el)
+        if modo != "salta":
+            candidati.append((el, modo, motivo))
+    if not candidati:
+        return None
+    return max(candidati, key=lambda c: (punteggio(c[0]), c[1] == "foto", c[0]["data"]))
+
+
+def cmd_prepara_reel(forza: bool = False) -> bool:
+    """Sul Mac: mette in coda (media/reel.json) il reel della settimana. True se l'ha fatto ora."""
+    stato = leggi_json(STATO, {"pubblicati": []})
+    if REEL.exists():
+        print("C'è già un reel in coda: lo pubblica GitHub.")
+        return False
+    if not forza and _reel_della_settimana(stato, ora_utc().astimezone(ROMA)):
+        print("Il reel di questa settimana è già uscito.")
+        return False
+    scelta = scegli_reel(stato)
+    if not scelta:
+        print("Nessuna nota adatta per il reel.")
+        return False
+    el, modo, motivo = scelta
+    foto = None
+    if modo == "foto":
+        foto = f"media/reel-{el['id']}.jpg"
+        salva_foto_reel(el, BASE / foto)
+    scrivi_json(REEL, {
+        "elemento": el, "modo": modo, "motivo": motivo, "foto": foto,
+        "didascalia": didascalia(el, CONF["reel"]["invito"]),
+        "preparato": ora_utc().isoformat(timespec="seconds"),
+    })
+    print(f"✓ Reel in coda: {el['id']} ({modo}{', ' + motivo if motivo else ''}, punteggio {punteggio(el)})")
+    return True
+
+
+def cmd_reel_prepara(forza: bool = False) -> None:
+    """Sul Mac, a mano: mette in coda il reel della settimana e lo carica su GitHub."""
+    _git("pull", "--rebase", "--quiet")
+    if cmd_prepara_reel(forza):
+        _git("add", "media")
+        _git("commit", "--quiet", "-m", f"Instagram: reel del {ora_utc().astimezone(ROMA):%Y-%m-%d}")
+        _git("push", "--quiet")
+        SEGNO_REEL.write_text(_settimana(ora_utc().astimezone(ROMA)))
+        print("✓ Caricato su GitHub: la pubblicazione del reel parte da lì.")
+
+
+def cmd_reel(prova: bool = False) -> None:
+    """Su GitHub: crea il video del reel in coda e lo pubblica (con --prova lo carica soltanto)."""
+    if not REEL.exists():
+        print("Nessun reel in coda.")
+        return
+    if not CONF["reel"].get("attivo") and not prova:
+        print("Reel spenti (config.json → reel → attivo): non pubblico.")
+        return
+    r = leggi_json(REEL, {})
+    el = r["elemento"]
+    with tempfile.TemporaryDirectory() as cartella:
+        video = Path(cartella) / "reel.mp4"
+        durata, copertina = rendi_reel(el, r["modo"], BASE / r["foto"] if r.get("foto") else None, video)
+        print(f"Video pronto: {durata:.1f} s, {video.stat().st_size / 1e6:.1f} MB")
+        param = {"caption": r["didascalia"], "thumb_offset": copertina}
+        if CONF["reel"].get("di_prova"):
+            param["trial_params"] = json.dumps({"graduation_strategy": CONF["reel"].get("graduazione", "MANUAL")})
+        stato = leggi_json(STATO, {"pubblicati": []})
+        try:
+            token, io_ = token_valido()
+            ig_id = io_["user_id"]
+            cid = carica_video(ig_id, token, video, **param)
+            attendi_contenitore(cid, token, giri=40, pausa=10)
+            if prova:
+                print("✓ Prova riuscita: Instagram ha ricevuto ed elaborato il reel. Non l'ho pubblicato.")
+                return
+            uscito = ig("POST", f"{ig_id}/media_publish", token, creation_id=cid)
+        except (ErroreIG, SystemExit) as e:
+            if prova:
+                raise SystemExit(f"Prova non riuscita: {e}")
+            r["tentativi"] = r.get("tentativi", 0) + 1
+            if r["tentativi"] >= 3:  # tre giri falliti: si lascia perdere, la settimana dopo se ne fa un altro
+                REEL.unlink()
+                if r.get("foto"):
+                    (BASE / r["foto"]).unlink(missing_ok=True)
+            else:
+                scrivi_json(REEL, r)
+            raise SystemExit(f"Reel non pubblicato (tentativo {r['tentativi']} di 3): {e}")
+    try:
+        info = ig("GET", uscito["id"], token, fields="permalink")
+    except ErroreIG:
+        info = {}
+    stato.setdefault("reel", []).append({
+        "id": el["id"], "aggancio": el["aggancio"], "link": el["link"], "modo": r["modo"],
+        "punteggio": punteggio(el), "di_prova": bool(CONF["reel"].get("di_prova")),
+        "pubblicato": ora_utc().isoformat(timespec="seconds"),
+        "media_id": uscito["id"], "permalink": info.get("permalink"),
+    })
+    scrivi_json(STATO, stato)
+    REEL.unlink()
+    if r.get("foto"):
+        (BASE / r["foto"]).unlink(missing_ok=True)
+    print(f"✓ Reel pubblicato: {info.get('permalink') or uscito['id']}")
+
+
+def cmd_reel_anteprima(solo: str | None = None) -> None:
+    """Sul Mac: il video del reel che uscirebbe adesso (o di una nota precisa) in anteprime/."""
+    scelta = scegli_reel(leggi_json(STATO, {"pubblicati": []}), solo)
+    if not scelta:
+        sys.exit("Nessuna nota adatta.")
+    el, modo, motivo = scelta
+    cartella = BASE / "anteprime"
+    foto = None
+    if modo == "foto":
+        foto = cartella / f"reel-{el['id']}.jpg"
+        salva_foto_reel(el, foto)
+    uscita = cartella / f"reel-{el['id']}.mp4"
+    durata, copertina = rendi_reel(el, modo, foto, uscita)
+    print(f"✓ {uscita} ({durata:.1f} s, {modo}{', ' + motivo if motivo else ''}, punteggio {punteggio(el)}, "
+          f"copertina a {copertina} ms)")
+    print("\n" + didascalia(el, CONF["reel"]["invito"]))
 
 
 def _pagina_html(voci: list[dict], immagini_inline: bool = False) -> str:
@@ -887,6 +1294,12 @@ if __name__ == "__main__":
         cmd_storia()
     elif comando == "serata":
         cmd_serata(subito="--subito" in args)
+    elif comando == "reel":
+        cmd_reel(prova="--prova" in args)
+    elif comando == "reel-prepara":
+        cmd_reel_prepara(forza="--forza" in args)
+    elif comando == "reel-anteprima":
+        cmd_reel_anteprima(args[1] if len(args) > 1 else None)
     else:
         print(__doc__)
         sys.exit(1)

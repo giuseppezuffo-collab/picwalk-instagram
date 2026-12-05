@@ -22,6 +22,17 @@
   "piede_storia": "Leggi il post · link in bio",
   "occhiello_nota": "NOTA DEL GIORNO",
   "occhiello_articolo": "L’ARTICOLO DELLA DOMENICA",
+  "reel": {
+    "attivo": false,
+    "giorno": 5,
+    "giorni_scelta": 7,
+    "di_prova": true,
+    "graduazione": "MANUAL",
+    "occhiello": "LA NOTA DELLA SETTIMANA",
+    "chiusura": "Il seguito è su Substack.",
+    "riga_chiusura": "Link in bio · una nota di fotografia al giorno",
+    "invito": "👉 Questa e le altre note di Picwalk sono su Substack: link in bio. Una nota di fotografia al giorno."
+  },
   "hashtag": {
     "consiglio": [
       "#fotografia",

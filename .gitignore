@@ -2,3 +2,5 @@ anteprime/
 __pycache__/
 .DS_Store
 .ultima_serata
+.ultimo_reel
+reel.mp4
