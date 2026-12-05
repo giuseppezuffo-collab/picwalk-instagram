@@ -5,7 +5,7 @@ Ogni giorno, la sera:
 1. **sul Mac**, ogni 15 minuti dalle 18 in poi, `picwalk_ig.py serata` legge le note pubblicate su Substack (API pubblica) e gli articoli (feed RSS), sceglie **un** post (l'articolo della domenica se è appena uscito, altrimenti la nota più recente delle ultime 36 ore), prepara l'immagine 4:5 (aggancio + foto, oppure card tipografica se il testo nomina un autore di `autori_protetti.txt` o se manca la foto) e la didascalia (testo della nota + invito + 5 hashtag), e li carica su GitHub;
 2. **su GitHub Actions**, l'arrivo di `media/prossimo.json` avvia la pubblicazione su @picwalk.play con l'API ufficiale di Instagram e aggiorna la pagina dei link (`index.html`, servita da GitHub Pages) che va nella bio.
 
-Insieme al post esce una **storia** 9:16 con lo stesso aggancio. L'API non permette lo sticker con il link: per aggiungerlo a mano c'è la pagina <https://giuseppezuffo-collab.github.io/picwalk-instagram/storia.html> (da salvare sulla schermata Home del telefono), con il link dell'ultimo post e il bottone «Copia».
+Insieme al post esce una **storia** 9:16 con lo stesso aggancio. L'API non permette lo sticker con il link: per aggiungerlo a mano c'è la pagina <https://link.picwalk.net/storia.html> (da salvare sulla schermata Home del telefono), con il link dell'ultimo post e il bottone «Copia».
 
 Una volta a settimana esce anche un **reel** (dal sabato, `reel.giorno` in `config.json`: 0 = lunedì … 5 = sabato). Il Mac sceglie la nota degli ultimi 7 giorni che è piaciuta di più su Substack (un restack o un commento valgono due like) e la mette in coda in `media/reel.json`. GitHub crea il video 9:16 di 12–20 secondi: l'aggancio che entra riga per riga, poi la foto che si avvicina piano (o, per gli autori protetti, il seguito della nota) e una chiusura con «link in bio». Poi lo carica direttamente su Instagram. Esce come **reel di prova**: lo vede solo chi non ti segue, così i follower non rivedono la nota della settimana; dall'app puoi condividerlo anche con loro. Il video è muto. Se metti dei brani in una cartella `musica/` (mp3 o m4a, con licenza che ne permetta l'uso), ne usa uno a settimana, a rotazione.
 
@@ -46,7 +46,9 @@ Il token rinnovato viene salvato cifrato con CHIAVE in `segreti/token.enc`: senz
 
 ### 5. GitHub Pages
 *Settings → Pages → Build and deployment*: *Deploy from a branch*, ramo **main**, cartella **/ (root)**.
-Dopo un paio di minuti la pagina è su <https://giuseppezuffo-collab.github.io/picwalk-instagram/>.
+Dopo un paio di minuti la pagina è su <https://link.picwalk.net/>.
+
+Il dominio `link.picwalk.net` è un record CNAME nella zona DNS di picwalk.net su SiteGround (*Site Tools → Dominio → Zona DNS*), che punta a `giuseppezuffo-collab.github.io`. Il file `CNAME` nel repo dice a GitHub di usarlo: se lo togli, la pagina torna all'indirizzo di github.io. Il vecchio indirizzo di github.io porta in automatico a quello nuovo.
 
 ### 6. Bio di Instagram
 Metti come link quello del punto 5.
