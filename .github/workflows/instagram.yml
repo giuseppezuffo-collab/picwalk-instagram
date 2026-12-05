@@ -1,16 +1,12 @@
 name: Instagram
 
+# Substack non risponde ai server di GitHub: il post lo prepara il Mac («serata»)
+# e lo carica in media/prossimo.json. Questo flusso parte da lì e lo pubblica.
 on:
-  schedule:
-    # 17:30 UTC = 18:30 a Roma con l'ora solare, 19:30 con l'ora legale.
-    # GitHub può partire con qualche minuto di ritardo.
-    - cron: "30 17 * * *"
+  push:
+    branches: [main]
+    paths: ["media/prossimo.json"]
   workflow_dispatch:
-    inputs:
-      forza:
-        description: "Pubblica anche se oggi è già uscito un post"
-        type: boolean
-        default: false
 
 permissions:
   contents: write
@@ -41,27 +37,16 @@ jobs:
           git config user.name "picwalk-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      - name: Controlla e rinnova il token
+      - name: Controlla il token
         run: python picwalk_ig.py rinnova
 
-      - name: Prepara il post di oggi
-        id: prepara
-        run: python picwalk_ig.py prepara ${{ inputs.forza && '--forza' || '' }}
-
-      - name: Carica l'immagine (Instagram la scarica da qui)
-        if: steps.prepara.outputs.pronto == 'true'
-        run: |
-          git add media
-          git commit -m "Immagine Instagram $(date +%F)"
-          git push
-
       - name: Pubblica su Instagram
-        if: steps.prepara.outputs.pronto == 'true'
         run: python picwalk_ig.py pubblica
 
-      - name: Salva stato, token e pagina dei link
+      - name: Salva stato e pagina dei link
         if: always()
         run: |
           git add stato.json index.html media segreti
           git diff --cached --quiet || git commit -m "Instagram: stato del $(date +%F)"
+          git pull --rebase --quiet
           git push

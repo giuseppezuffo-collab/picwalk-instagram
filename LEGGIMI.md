@@ -1,14 +1,11 @@
 # Picwalk → Instagram
 
-Ogni sera alle 18:30 (19:30 con l'ora legale) GitHub Actions:
+Ogni giorno, la sera:
 
-1. legge le note pubblicate su Substack (API pubblica) e gli articoli (feed RSS);
-2. sceglie **un** post: l'articolo della domenica se è appena uscito, altrimenti la nota più recente delle ultime 36 ore;
-3. prepara l'immagine 4:5 (aggancio + foto, oppure card tipografica se il testo nomina un autore di `autori_protetti.txt` o se manca la foto) e la didascalia (testo della nota + invito + 5 hashtag);
-4. la pubblica su @picwalk.play con l'API ufficiale di Instagram;
-5. aggiorna la pagina dei link (`index.html`, servita da GitHub Pages) che va nella bio.
+1. **sul Mac**, ogni 15 minuti dalle 18 in poi, `picwalk_ig.py serata` legge le note pubblicate su Substack (API pubblica) e gli articoli (feed RSS), sceglie **un** post (l'articolo della domenica se è appena uscito, altrimenti la nota più recente delle ultime 36 ore), prepara l'immagine 4:5 (aggancio + foto, oppure card tipografica se il testo nomina un autore di `autori_protetti.txt` o se manca la foto) e la didascalia (testo della nota + invito + 5 hashtag), e li carica su GitHub;
+2. **su GitHub Actions**, l'arrivo di `media/prossimo.json` avvia la pubblicazione su @picwalk.play con l'API ufficiale di Instagram e aggiorna la pagina dei link (`index.html`, servita da GitHub Pages) che va nella bio.
 
-Mai più di un post al giorno.
+Il lavoro è diviso perché Substack risponde «403» ai server di GitHub, mentre dal Mac legge normalmente. Basta che il Mac sia acceso qualche minuto dopo le 18: se è in stop, il controllo parte al risveglio; se una sera resta spento, la sera dopo esce la nota più recente. Mai più di un post al giorno.
 
 ## Impostazione (una volta sola)
 
@@ -48,8 +45,14 @@ Dopo un paio di minuti la pagina è su <https://giuseppezuffo-collab.github.io/p
 ### 6. Bio di Instagram
 Metti come link quello del punto 5.
 
-### 7. Prima prova
-Nel repo: *Actions → Instagram → Run workflow*. Se oggi è già uscito un post, spunta «Pubblica anche se…».
+### 7. Controllo serale sul Mac
+Nel Terminale, dalla cartella del progetto (la chiave SSH per il push è `~/.ssh/picwalk_instagram_github`, alias `github-picwalk-instagram` in `~/.ssh/config`):
+
+```bash
+sh mac/installa.sh
+```
+
+Registro: `~/Library/Logs/picwalk-instagram.log`. Per pubblicare subito, senza aspettare le 18: `python3 picwalk_ig.py serata --subito`.
 
 ## Uso quotidiano
 Niente. Quando serve:

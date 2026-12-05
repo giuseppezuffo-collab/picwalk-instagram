@@ -4,7 +4,9 @@ Picwalk → Instagram.
 
 Trasforma le note e gli articoli pubblicati su Substack in post Instagram
 (immagine 4:5 + didascalia) e li pubblica con l'API ufficiale di Instagram
-(«Instagram API with Instagram Login»). Gira ogni giorno su GitHub Actions.
+(«Instagram API»). Substack non risponde ai server di GitHub, quindi il lavoro è diviso:
+il Mac legge Substack e prepara il post («serata», ogni 15 minuti con launchd),
+GitHub Actions lo pubblica appena riceve media/prossimo.json.
 
 Comandi:
   python3 picwalk_ig.py anteprima [N]  immagini e didascalie dell'ultimo articolo
@@ -15,7 +17,10 @@ Comandi:
   python3 picwalk_ig.py pubblica       pubblica su Instagram quello che «prepara»
                                        ha lasciato in media/prossimo.json
   python3 picwalk_ig.py pagina         rigenera la pagina dei link (index.html)
-  python3 picwalk_ig.py rinnova        controlla il token e lo rinnova ogni 7 giorni
+  python3 picwalk_ig.py rinnova        controlla il token (e rinnova quelli che scadono)
+  python3 picwalk_ig.py serata [--subito]
+                                       sul Mac, dalle 18: prepara il post del giorno
+                                       e lo carica su GitHub, che lo pubblica
 
 Segreti (solo per «pubblica», come variabili d'ambiente):
   IG_TOKEN  token lungo di Instagram, serve solo la prima volta
@@ -51,7 +56,12 @@ PROSSIMO = MEDIA / "prossimo.json"
 TOKEN_ENC = BASE / "segreti" / "token.enc"
 PAGINA = BASE / "index.html"
 UA = "Mozilla/5.0 (compatible; picwalk-instagram/1.0)"
-ROMA = dt.timezone(dt.timedelta(hours=1))  # solo per i nomi dei file e il «già pubblicato oggi»
+try:
+    from zoneinfo import ZoneInfo
+    ROMA = ZoneInfo("Europe/Rome")
+except Exception:  # senza database dei fusi: ora solare fissa
+    ROMA = dt.timezone(dt.timedelta(hours=1))
+SEGNO_SERATA = BASE / ".ultima_serata"  # sul Mac: giorno dell'ultimo post caricato
 
 
 # ───────────────────────── utilità ─────────────────────────
@@ -545,6 +555,41 @@ def attendi_contenitore(cid: str, token: str) -> None:
 
 # ───────────────────────── comandi ─────────────────────────
 
+def _git(*argomenti: str) -> str:
+    r = subprocess.run(["git", "-C", str(BASE), *argomenti], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise SystemExit(f"git {' '.join(argomenti)}: {r.stderr.strip()}")
+    return r.stdout.strip()
+
+
+def cmd_serata(subito: bool = False) -> None:
+    """Sul Mac, ogni 15 minuti: dall'ora di «ora_sera» prepara il post del giorno e lo carica
+    su GitHub; il push di media/prossimo.json avvia la pubblicazione. Al massimo uno al giorno."""
+    adesso = ora_utc().astimezone(ROMA)
+    oggi = adesso.date().isoformat()
+    if not subito:
+        if adesso.hour < CONF.get("ora_sera", 18):
+            return
+        if SEGNO_SERATA.exists() and SEGNO_SERATA.read_text().strip() == oggi:
+            return
+    print(f"[{adesso:%Y-%m-%d %H:%M}] controllo serale")
+    _git("pull", "--rebase", "--quiet")
+    if PROSSIMO.exists():
+        PROSSIMO.unlink()  # un eventuale avanzo di un giro non riuscito
+    cmd_prepara()
+    if PROSSIMO.exists():
+        _git("add", "media")
+        _git("commit", "--quiet", "-m", f"Post Instagram del {oggi}")
+        _git("push", "--quiet")
+        SEGNO_SERATA.write_text(oggi)
+        print("✓ Caricato su GitHub: la pubblicazione su Instagram parte da lì.")
+        return
+    _git("checkout", "--", "media")
+    stato = leggi_json(STATO, {"pubblicati": []})
+    if any(da_iso(x["pubblicato"]).astimezone(ROMA).date().isoformat() == oggi for x in stato["pubblicati"]):
+        SEGNO_SERATA.write_text(oggi)
+
+
 def cmd_rinnova() -> None:
     """A ogni giro: controlla il token e lo rinnova ogni tot giorni, anche se non si pubblica."""
     stato = leggi_json(STATO, {"pubblicati": []})
@@ -738,6 +783,8 @@ if __name__ == "__main__":
         cmd_pagina()
     elif comando == "rinnova":
         cmd_rinnova()
+    elif comando == "serata":
+        cmd_serata(subito="--subito" in args)
     else:
         print(__doc__)
         sys.exit(1)
