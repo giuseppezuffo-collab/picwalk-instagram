@@ -392,6 +392,18 @@ def velata(foto: Image.Image, misura: tuple, sfondo) -> Image.Image:
     return Image.blend(Image.new("RGB", misura, sfondo), im, velo.get("foto", 0.3))
 
 
+def foto_velata(el: dict, modo: str, motivo: str) -> str | None:
+    """L'indirizzo della foto da mettere velata sullo sfondo, oppure None. Vale per gli autori
+    protetti e, con «tutte», per ogni post con la foto. Le scelte a mano di scelte.json restano
+    com'erano: «foto» = foto in chiaro, «card» = tutta blu."""
+    velo = CONF.get("card_velata", {})
+    if not (velo.get("attiva") and el.get("immagine")) or motivo == "scelta a mano":
+        return None
+    if motivo.startswith("nomina") or (modo == "foto" and velo.get("tutte")):
+        return el.get("foto_nel_testo") or el["immagine"]
+    return None
+
+
 def rendi(el: dict, percorso: Path, modo: str, motivo: str, storia: bool = False) -> None:
     """Post 4:5 (1080×1350) oppure storia 9:16 (1080×1920). Nella storia restano liberi
     in alto e in basso i bordi che Instagram copre con il nome e con la barra delle risposte."""
@@ -402,13 +414,7 @@ def rendi(el: dict, percorso: Path, modo: str, motivo: str, storia: bool = False
     larg = W - 2 * M
     alt, alto, basso = (1920, 250, 300) if storia else (H, M, M)
     destra = CONF["piede_storia"] if storia else CONF["piede_foto"]
-    # foto velata sullo sfondo: per gli autori protetti e, con «tutte», per ogni post con la foto.
-    # Restano com'erano le scelte a mano di scelte.json: «foto» = foto in chiaro, «card» = tutta blu.
-    velo = CONF.get("card_velata", {})
-    sfondo = None
-    if velo.get("attiva") and el.get("immagine") and motivo != "scelta a mano" and (
-            motivo.startswith("nomina") or (modo == "foto" and velo.get("tutte"))):
-        sfondo = el.get("foto_nel_testo") or el["immagine"]
+    sfondo = foto_velata(el, modo, motivo)
 
     if modo == "foto" and not sfondo:
         tela = Image.new("RGB", (W, alt), carta)
@@ -515,13 +521,17 @@ def _scena_testo(testo: str, sfondo, col, occ: str | None, col_occ, corsivo: boo
     blocco = len(righe) * int(s * 1.3)
     alto, basso = R_ALTO + 100, RH - R_BASSO
     y = alto + max(0, (basso - alto - blocco) // 2 - 30)
-    fondo = Image.new("RGB", (W, RH), sfondo)
-    if occ:
-        occhiello(ImageDraw.Draw(fondo), occ, colore("giallo"), col_occ, R_ALTO)
     entrata = _Entrata(righe, f, s, col, M, y, 1.3)
 
+    def fisso(tela: Image.Image) -> Image.Image:
+        if occ:
+            occhiello(ImageDraw.Draw(tela), occ, colore("giallo"), col_occ, R_ALTO)
+        return tela
+
+    fondo = None if callable(sfondo) else fisso(Image.new("RGB", (W, RH), sfondo))
+
     def fotogramma(t: float) -> Image.Image:
-        tela = fondo.copy()
+        tela = fisso(sfondo(t)) if fondo is None else fondo.copy()
         entrata.disegna(tela, t)
         return tela
 
@@ -555,23 +565,45 @@ def _scena_foto(foto: Image.Image, durata: float = 5.5):
 def _scena_chiusura(sfondo, col):
     r = CONF["reel"]
     larg = W - M - R_DESTRA
-    fondo = Image.new("RGB", (W, RH), sfondo)
-    d = ImageDraw.Draw(fondo)
     f, righe, s = adatta(r["chiusura"], "LibreBaskerville.ttf", 700, larg, 420, 78, 44, 1.25)
     fr = font("Lato-Regular.ttf", 40)
     righe_r = a_capo(r["riga_chiusura"], fr, larg)
     blocco = 140 + 56 + len(righe) * int(s * 1.25) + 44 + 6 + 44 + len(righe_r) * 56
-    y = R_ALTO + max(0, (RH - R_BASSO - R_ALTO - blocco) // 2)
+    y0 = R_ALTO + max(0, (RH - R_BASSO - R_ALTO - blocco) // 2)
     logo = Image.open(BASE / "asset" / "logo.png").convert("RGBA").resize((140, 140), Image.LANCZOS)
-    fondo.paste(logo, (M, y), logo)
-    spaziato(d, M + 166, y + 52, "PICWALK", font("Lato-Bold.ttf", 36), col, 6)
-    y = scrivi_righe(d, M, y + 140 + 56, righe, f, s, col, 1.25) + 44
-    d.rectangle([M, y, M + 96, y + 6], fill=colore("giallo"))
-    y += 50
-    for riga in righe_r:
-        d.text((M, y), riga, font=fr, fill=col)
-        y += 56
+
+    def disegna(tela: Image.Image) -> Image.Image:
+        d = ImageDraw.Draw(tela)
+        tela.paste(logo, (M, y0), logo)
+        spaziato(d, M + 166, y0 + 52, "PICWALK", font("Lato-Bold.ttf", 36), col, 6)
+        y = scrivi_righe(d, M, y0 + 140 + 56, righe, f, s, col, 1.25) + 44
+        d.rectangle([M, y, M + 96, y + 6], fill=colore("giallo"))
+        y += 50
+        for riga in righe_r:
+            d.text((M, y), riga, font=fr, fill=col)
+            y += 56
+        return tela
+
+    if callable(sfondo):
+        return 3.2, (lambda t: disegna(sfondo(t))), None
+    fondo = disegna(Image.new("RGB", (W, RH), sfondo))
     return 3.2, (lambda t: fondo), None
+
+
+def _fondo_mobile(grande: Image.Image):
+    """Lo sfondo velato (già più grande del video) che si avvicina piano per tutto il reel:
+    0,5% al secondo, al massimo 10%. È una funzione del tempo dall'inizio del video, così
+    nelle dissolvenze tra una scena e l'altra lo sfondo resta fermo e cambia solo il testo."""
+    m = grande.width / W
+    cx, cy = grande.width / 2, grande.height / 2
+
+    def fondo(t: float) -> Image.Image:
+        a = m / (1 + min(0.10, 0.005 * t))
+        return grande.transform((W, RH), Image.Transform.AFFINE,
+                                (a, 0, cx - a * W / 2, 0, a, cy - a * RH / 2),
+                                resample=Image.Resampling.BICUBIC)
+
+    return fondo
 
 
 def seguito(el: dict, massimo: int = 180) -> str:
@@ -588,7 +620,9 @@ def seguito(el: dict, massimo: int = 180) -> str:
         out = (out + " " + frase).strip()
     if not out:
         out = resto[:massimo].rsplit(" ", 1)[0]
-    if len(out) < len(resto) and not out.endswith((".", "?", "!", "…", "»")):
+    if out.count("«") > out.count("»"):  # tagliato dentro una citazione: la si chiude
+        out = out.rstrip(" …") + " …»"
+    elif len(out) < len(resto) and not out.endswith((".", "?", "!", "…", "»")):
         out += " …"
     return out
 
@@ -613,11 +647,22 @@ def _musica() -> Path | None:
     return brani[ora_utc().isocalendar()[1] % len(brani)] if brani else None
 
 
-def rendi_reel(el: dict, modo: str, foto: Path | None, uscita: Path) -> tuple[float, int]:
-    """Scrive il reel in «uscita» (MP4 H.264 + AAC). Restituisce durata e istante della copertina (ms)."""
+def rendi_reel(el: dict, modo: str, foto: Path | None, uscita: Path,
+               sfondo: Path | None = None) -> tuple[float, int]:
+    """Scrive il reel in «uscita» (MP4 H.264 + AAC). Restituisce durata e istante della copertina (ms).
+    Con «sfondo» (la foto già velata, preparata sul Mac) è nello stile dei post: aggancio, seguito
+    e chiusura sopra la foto velata che si avvicina piano."""
     blu, giallo, carta = colore("blu"), colore("giallo"), colore("carta")
     occ = CONF["reel"]["occhiello"]
-    if modo == "foto":
+    if sfondo:
+        fondo = _fondo_mobile(Image.open(sfondo).convert("RGB"))
+        testi = [(el["aggancio"], False)] + ([(seguito(el), True)] if seguito(el) else [])
+        scene, t0 = [], 0.0
+        for testo, corsivo in testi:
+            scene.append(_scena_testo(testo, (lambda t, t0=t0: fondo(t0 + t)), carta, occ, giallo, corsivo))
+            t0 += scene[-1][0] - DISSOLVENZA
+        scene.append(_scena_chiusura((lambda t, t0=t0: fondo(t0 + t)), carta))
+    elif modo == "foto":
         scene = [_scena_testo(el["aggancio"], carta, blu, occ, blu),
                  _scena_foto(Image.open(foto).convert("RGB")),
                  _scena_chiusura(blu, carta)]
@@ -662,6 +707,14 @@ def rendi_reel(el: dict, modo: str, foto: Path | None, uscita: Path) -> tuple[fl
     if proc.returncode != 0:
         raise SystemExit(f"ffmpeg non è riuscito a creare il reel (codice {proc.returncode}).")
     return totale, copertina
+
+
+def salva_sfondo_reel(url: str, percorso: Path) -> None:
+    """La foto già velata, un po' più grande del video (serve all'avvicinamento): nel repo
+    pubblico va solo questa, non la foto originale."""
+    grande = velata(carica_foto(url, colore("blu")), (int(W * 1.12), int(RH * 1.12)), colore("blu"))
+    percorso.parent.mkdir(parents=True, exist_ok=True)
+    grande.save(percorso, "JPEG", quality=92)
 
 
 def salva_foto_reel(el: dict, percorso: Path) -> None:
@@ -1036,12 +1089,16 @@ def cmd_prepara_reel(forza: bool = False) -> bool:
         print("Nessuna nota adatta per il reel.")
         return False
     el, modo, motivo = scelta
-    foto = None
-    if modo == "foto":
+    foto = sfondo = None
+    url = foto_velata(el, modo, motivo) if CONF["reel"].get("velata") else None
+    if url:
+        sfondo = f"media/reel-{el['id']}-sfondo.jpg"
+        salva_sfondo_reel(url, BASE / sfondo)
+    elif modo == "foto":
         foto = f"media/reel-{el['id']}.jpg"
         salva_foto_reel(el, BASE / foto)
     scrivi_json(REEL, {
-        "elemento": el, "modo": modo, "motivo": motivo, "foto": foto,
+        "elemento": el, "modo": modo, "motivo": motivo, "foto": foto, "sfondo": sfondo,
         "didascalia": didascalia(el, CONF["reel"]["invito"]),
         "preparato": ora_utc().isoformat(timespec="seconds"),
     })
@@ -1072,7 +1129,8 @@ def cmd_reel(prova: bool = False) -> None:
     el = r["elemento"]
     with tempfile.TemporaryDirectory() as cartella:
         video = Path(cartella) / "reel.mp4"
-        durata, copertina = rendi_reel(el, r["modo"], BASE / r["foto"] if r.get("foto") else None, video)
+        durata, copertina = rendi_reel(el, r["modo"], BASE / r["foto"] if r.get("foto") else None, video,
+                                       BASE / r["sfondo"] if r.get("sfondo") else None)
         print(f"Video pronto: {durata:.1f} s, {video.stat().st_size / 1e6:.1f} MB")
         param = {"caption": r["didascalia"], "thumb_offset": copertina}
         if CONF["reel"].get("di_prova"):
@@ -1093,8 +1151,9 @@ def cmd_reel(prova: bool = False) -> None:
             r["tentativi"] = r.get("tentativi", 0) + 1
             if r["tentativi"] >= 3:  # tre giri falliti: si lascia perdere, la settimana dopo se ne fa un altro
                 REEL.unlink()
-                if r.get("foto"):
-                    (BASE / r["foto"]).unlink(missing_ok=True)
+                for chiave in ("foto", "sfondo"):
+                    if r.get(chiave):
+                        (BASE / r[chiave]).unlink(missing_ok=True)
             else:
                 scrivi_json(REEL, r)
             raise SystemExit(f"Reel non pubblicato (tentativo {r['tentativi']} di 3): {e}")
@@ -1110,8 +1169,9 @@ def cmd_reel(prova: bool = False) -> None:
     })
     scrivi_json(STATO, stato)
     REEL.unlink()
-    if r.get("foto"):
-        (BASE / r["foto"]).unlink(missing_ok=True)
+    for chiave in ("foto", "sfondo"):
+        if r.get(chiave):
+            (BASE / r[chiave]).unlink(missing_ok=True)
     print(f"✓ Reel pubblicato: {info.get('permalink') or uscito['id']}")
 
 
@@ -1142,12 +1202,16 @@ def cmd_reel_anteprima(solo: str | None = None) -> None:
         sys.exit("Nessuna nota adatta.")
     el, modo, motivo = scelta
     cartella = BASE / "anteprime"
-    foto = None
-    if modo == "foto":
+    foto = sfondo = None
+    url = foto_velata(el, modo, motivo) if CONF["reel"].get("velata") else None
+    if url:
+        sfondo = cartella / f"reel-{el['id']}-sfondo.jpg"
+        salva_sfondo_reel(url, sfondo)
+    elif modo == "foto":
         foto = cartella / f"reel-{el['id']}.jpg"
         salva_foto_reel(el, foto)
     uscita = cartella / f"reel-{el['id']}.mp4"
-    durata, copertina = rendi_reel(el, modo, foto, uscita)
+    durata, copertina = rendi_reel(el, modo, foto, uscita, sfondo)
     print(f"✓ {uscita} ({durata:.1f} s, {modo}{', ' + motivo if motivo else ''}, punteggio {punteggio(el)}, "
           f"copertina a {copertina} ms)")
     print("\n" + didascalia(el, CONF["reel"]["invito"]))

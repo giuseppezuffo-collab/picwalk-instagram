@@ -25,6 +25,7 @@
   "occhiello_articolo": "L’ARTICOLO DELLA DOMENICA",
   "reel": {
     "attivo": true,
+    "velata": true,
     "giorno": 5,
     "giorni_scelta": 7,
     "di_prova": true,
