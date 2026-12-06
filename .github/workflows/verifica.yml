@@ -1,0 +1,26 @@
+name: Verifica accessi
+
+# Temporaneo: controlla cosa permette il token oltre alla pubblicazione (stampa solo esiti e conteggi).
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/verifica.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verifica:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      IG_TOKEN: ${{ secrets.IG_TOKEN }}
+      CHIAVE: ${{ secrets.CHIAVE }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet Pillow==11.3.0
+      - run: python picwalk_ig.py accessi

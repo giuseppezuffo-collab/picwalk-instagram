@@ -1247,11 +1247,13 @@ def cmd_accessi() -> None:
         )["business_discovery"]["media"]["data"],
         "commenti sotto i propri post": lambda: ig(
             "GET", f"{ig_id}/media", token, fields="id,comments_count,comments{id,timestamp}", limit=5)["data"],
+        "storie attive del profilo": lambda: ig("GET", f"{ig_id}/stories", token, fields="id,timestamp")["data"],
     }
     for nome, prova in prove.items():
         try:
             dati = prova()
-            print(f"✓ {nome}: {len(dati)} elementi letti")
+            orari = ", ".join(sorted(str(d.get("timestamp", ""))[:16] for d in dati if isinstance(d, dict)))
+            print(f"✓ {nome}: {len(dati)} elementi letti" + (f" ({orari})" if orari and "storie" in nome else ""))
         except (ErroreIG, KeyError) as e:
             print(f"✗ {nome}: {e}")
 
