@@ -402,8 +402,15 @@ def rendi(el: dict, percorso: Path, modo: str, motivo: str, storia: bool = False
     larg = W - 2 * M
     alt, alto, basso = (1920, 250, 300) if storia else (H, M, M)
     destra = CONF["piede_storia"] if storia else CONF["piede_foto"]
+    # foto velata sullo sfondo: per gli autori protetti e, con «tutte», per ogni post con la foto.
+    # Restano com'erano le scelte a mano di scelte.json: «foto» = foto in chiaro, «card» = tutta blu.
+    velo = CONF.get("card_velata", {})
+    sfondo = None
+    if velo.get("attiva") and el.get("immagine") and motivo != "scelta a mano" and (
+            motivo.startswith("nomina") or (modo == "foto" and velo.get("tutte"))):
+        sfondo = el.get("foto_nel_testo") or el["immagine"]
 
-    if modo == "foto":
+    if modo == "foto" and not sfondo:
         tela = Image.new("RGB", (W, alt), carta)
         d = ImageDraw.Draw(tela)
         occhiello(d, occ, giallo, blu, alto)
@@ -419,17 +426,16 @@ def rendi(el: dict, percorso: Path, modo: str, motivo: str, storia: bool = False
         piede(tela, d, blu, destra, alt, basso)
     else:
         tela = Image.new("RGB", (W, alt), blu)
-        # autore protetto: la foto resta sullo sfondo, velata dal blu (non per le card scelte a mano)
-        if CONF.get("card_velata", {}).get("attiva") and el.get("immagine") and motivo.startswith("nomina"):
+        if sfondo:
             try:
-                tela = velata(carica_foto(el.get("foto_nel_testo") or el["immagine"], blu), (W, alt), blu)
+                tela = velata(carica_foto(sfondo, blu), (W, alt), blu)
             except Exception as e:
                 print(f"  (foto di sfondo non caricata, card senza velo: {e})")
         d = ImageDraw.Draw(tela)
         occhiello(d, occ, giallo, giallo, alto)
         if articolo:
             riga = CONF["riga_card_articolo"]
-        elif motivo == "senza foto":
+        elif motivo == "senza foto" or (sfondo and not motivo.startswith("nomina")):  # o foto libera sullo sfondo
             riga = CONF["riga_card_senza_foto"]
         else:
             riga = CONF["riga_card_foto_protetta"]
