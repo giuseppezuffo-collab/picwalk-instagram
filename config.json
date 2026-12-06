@@ -23,6 +23,8 @@
   "piede_storia": "Leggi il post · link in bio",
   "occhiello_nota": "NOTA DEL GIORNO",
   "occhiello_articolo": "L’ARTICOLO DELLA DOMENICA",
+  "occhiello_archivio": "DALL’ARCHIVIO",
+  "archivio": {"giorni_minimi": 14},
   "reel": {
     "attivo": true,
     "velata": true,

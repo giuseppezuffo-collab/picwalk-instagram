@@ -129,13 +129,22 @@ def output_github(chiave: str, valore: str) -> None:
 
 # ───────────────────────── sorgenti ─────────────────────────
 
-def leggi_note(limite: int = 20) -> list[dict]:
-    """Note pubblicate da Picwalk (non risposte, non restack), dalla più recente."""
+def leggi_note(limite: int = 20, pagine: int = 1) -> list[dict]:
+    """Note pubblicate da Picwalk (non risposte, non restack), dalla più recente.
+    Con «pagine» > 1 va indietro nell'archivio (limite note per pagina)."""
     uid = CONF["substack_user_id"]
-    url = f"https://substack.com/api/v1/reader/feed/profile/{uid}?types%5B%5D=note&limit={limite}"
-    dati = json.loads(scarica(url))
+    elementi, cursore = [], None
+    for _ in range(pagine):
+        url = f"https://substack.com/api/v1/reader/feed/profile/{uid}?types%5B%5D=note&limit={limite}"
+        if cursore:
+            url += "&cursor=" + urllib.parse.quote(cursore)
+        dati = json.loads(scarica(url))
+        elementi += dati.get("items", [])
+        cursore = dati.get("nextCursor")
+        if not cursore:
+            break
     note = []
-    for it in dati.get("items", []):
+    for it in elementi:
         c = it.get("comment") or {}
         if it.get("type") != "comment" or (it.get("context") or {}).get("type") != "note":
             continue
@@ -155,9 +164,11 @@ def leggi_note(limite: int = 20) -> list[dict]:
                 if a.get("type") == "post" and post.get("cover_image"):
                     immagine = post["cover_image"]
                     break
+        rimanda = [(a.get("post") or {}).get("slug") for a in c.get("attachments") or [] if a.get("type") == "post"]
         note.append({
             "id": f"nota-{c['id']}",
             "tipo": "nota",
+            "rimanda_a": rimanda[0] if rimanda and rimanda[0] else None,
             "data": c["date"],
             "testo": testo,
             "aggancio": aggancio(testo),
@@ -410,7 +421,8 @@ def rendi(el: dict, percorso: Path, modo: str, motivo: str, storia: bool = False
     blu, giallo, carta = colore("blu"), colore("giallo"), colore("carta")
     articolo = el["tipo"] == "articolo"
     titolo = per_grafica(el["aggancio"])
-    occ = CONF["occhiello_articolo"] if articolo else CONF["occhiello_nota"]
+    occ = CONF["occhiello_articolo"] if articolo else \
+        CONF.get("occhiello_archivio", CONF["occhiello_nota"]) if el.get("archivio") else CONF["occhiello_nota"]
     larg = W - 2 * M
     alt, alto, basso = (1920, 250, 300) if storia else (H, M, M)
     destra = CONF["piede_storia"] if storia else CONF["piede_foto"]
@@ -937,6 +949,46 @@ def cmd_rinnova() -> None:
     print(f"✓ Token valido per @{io_.get('username')}{scade}")
 
 
+def doppione(el: dict, stato: dict) -> bool:
+    """La nota rilancia un articolo già uscito su Instagram (di solito quella del lunedì,
+    che rimanda all'articolo della domenica): su Instagram sarebbe un secondo post uguale."""
+    articoli = {p["id"] for p in stato.get("pubblicati", []) if p.get("tipo") == "articolo"}
+    return bool(el.get("rimanda_a")) and f"articolo-{el['rimanda_a']}" in articoli
+
+
+# frasi che legano una nota al giorno in cui è uscita: ripubblicata dopo mesi suonerebbe strana
+_DEL_MOMENTO = re.compile(r"\b(ieri|oggi|domani|stamattina|stasera|scors[oai]|questo mese|questa settimana|"
+                          r"giorni fa|l[’']altro giorno|domenica|lunedì|martedì|mercoledì|giovedì|venerdì|sabato|"
+                          r"black friday|natale|capodanno|ferragosto)\b", re.I)
+
+
+def scegli_dall_archivio(stato: dict, giorno: str) -> dict | None:
+    """Una nota vecchia, mai uscita su Instagram, al posto di un doppione. Prima quella scelta a
+    mano in scelte.json → «archivio» → giorno; altrimenti la più apprezzata su Substack tra
+    quelle con la foto, non legate al momento in cui sono uscite e non rilanci di articoli."""
+    scelte = leggi_json(SCELTE, {})
+    voluta = (scelte.get("archivio") or {}).get(giorno)
+    usati = {p["id"] for p in stato.get("pubblicati", [])} | {r["id"] for r in stato.get("reel", [])}
+    minimo = dt.timedelta(days=CONF.get("archivio", {}).get("giorni_minimi", 14))
+    adatte = []
+    for el in leggi_note(50, pagine=10):
+        if voluta:
+            if el["id"] == voluta:
+                return dict(el, archivio=True)
+            continue
+        if (el["id"] in usati or not el["immagine"] or el.get("rimanda_a")
+                or ora_utc() - da_iso(el["data"]) < minimo or _DEL_MOMENTO.search(el["testo"])):
+            continue
+        if scegli_modo(el)[0] != "salta":
+            adatte.append(el)
+    if voluta:
+        print(f"La nota d'archivio scelta per il {giorno} ({voluta}) non c'è più: scelgo io.")
+        return scegli_dall_archivio({**stato}, "")  # stessa regola, senza la scelta a mano
+    if not adatte:
+        return None
+    return dict(max(adatte, key=lambda n: (punteggio(n), n["data"])), archivio=True)
+
+
 def cmd_prepara(forza: bool = False) -> None:
     output_github("pronto", "false")
     stato = leggi_json(STATO, {"pubblicati": []})
@@ -946,13 +998,22 @@ def cmd_prepara(forza: bool = False) -> None:
         return
     fatti = {p["id"] for p in stato["pubblicati"]}
     finestra = dt.timedelta(hours=CONF["finestra_ore"])
-    candidati = []
+    candidati, doppioni = [], []
     for el in leggi_articoli() + leggi_note():
         if el["id"] in fatti or ora_utc() - da_iso(el["data"]) > finestra:
+            continue
+        if doppione(el, stato):
+            doppioni.append(el["id"])
             continue
         modo, motivo = scegli_modo(el)
         if modo != "salta":
             candidati.append((el, modo, motivo))
+    if not candidati and doppioni:
+        print(f"{', '.join(doppioni)} rimanda a un articolo già uscito su Instagram: "
+              "al suo posto esce una nota dall'archivio.")
+        vecchia = scegli_dall_archivio(stato, oggi.isoformat())
+        if vecchia:
+            candidati.append((vecchia, *scegli_modo(vecchia)))
     if not candidati:
         print("Niente di nuovo da pubblicare.")
         return
@@ -1065,7 +1126,7 @@ def scegli_reel(stato: dict, solo: str | None = None):
         if solo:
             if el["id"] != solo:
                 continue
-        elif el["id"] in fatti or ora_utc() - da_iso(el["data"]) > limite:
+        elif el["id"] in fatti or ora_utc() - da_iso(el["data"]) > limite or doppione(el, stato):
             continue
         modo, motivo = scegli_modo(el)
         if modo != "salta":

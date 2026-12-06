@@ -1,3 +1,6 @@
 {
-  "_come_si_usa": "Chiave = id della nota o dell'articolo (es. nota-404226574, articolo-la-madre-piu-famosa-della-fotografia). Valore: foto, card oppure salta."
+  "_come_si_usa": "Chiave = id della nota o dell'articolo (es. nota-404226574, articolo-la-madre-piu-famosa-della-fotografia). Valore: foto, card oppure salta. In «archivio», giorno → nota vecchia da pubblicare quel giorno se la nota del giorno rimanda a un articolo già uscito su Instagram (es. \"2026-12-07\": \"nota-340735343\").",
+  "archivio": {
+    "2026-12-07": "nota-340735343"
+  }
 }
