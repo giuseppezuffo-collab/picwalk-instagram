@@ -193,6 +193,8 @@ def leggi_articoli(limite: int = 3) -> list[dict]:
             estratto += ("\n\n" if estratto else "") + p
         titolo = (it.findtext("title") or "").strip()
         sottotitolo = (it.findtext("description") or "").strip()
+        # la prima foto nel testo: la copertina spesso è una grafica con le scritte
+        nel_testo = re.search(r'<img[^>]+src="([^"]+)"', corpo)
         articoli.append({
             "id": f"articolo-{slug}",
             "tipo": "articolo",
@@ -202,6 +204,7 @@ def leggi_articoli(limite: int = 3) -> list[dict]:
             "testo": estratto,
             "aggancio": titolo,
             "immagine": enc.get("url") if enc is not None else None,
+            "foto_nel_testo": html.unescape(nel_testo.group(1)) if nel_testo else None,
             "link": con_utm(link),
         })
     return articoli
@@ -379,6 +382,16 @@ def incolla(tela, foto, box) -> None:
     tela.paste(foto.resize((nw, nh), Image.LANCZOS), (x0 + (bw - nw) // 2, y0 + (bh - nh) // 2))
 
 
+def velata(foto: Image.Image, misura: tuple, sfondo) -> Image.Image:
+    """La foto a tutta pagina, in bianco e nero e coperta dal blu: si intuisce, non domina.
+    Quanto si vede e quanto è sfocata lo decide «card_velata» in config.json."""
+    velo = CONF.get("card_velata", {})
+    im = ImageOps.fit(ImageOps.grayscale(foto).convert("RGB"), misura, Image.LANCZOS)
+    if velo.get("sfocatura"):
+        im = im.filter(ImageFilter.GaussianBlur(velo["sfocatura"]))
+    return Image.blend(Image.new("RGB", misura, sfondo), im, velo.get("foto", 0.3))
+
+
 def rendi(el: dict, percorso: Path, modo: str, motivo: str, storia: bool = False) -> None:
     """Post 4:5 (1080×1350) oppure storia 9:16 (1080×1920). Nella storia restano liberi
     in alto e in basso i bordi che Instagram copre con il nome e con la barra delle risposte."""
@@ -406,6 +419,12 @@ def rendi(el: dict, percorso: Path, modo: str, motivo: str, storia: bool = False
         piede(tela, d, blu, destra, alt, basso)
     else:
         tela = Image.new("RGB", (W, alt), blu)
+        # autore protetto: la foto resta sullo sfondo, velata dal blu (non per le card scelte a mano)
+        if CONF.get("card_velata", {}).get("attiva") and el.get("immagine") and motivo.startswith("nomina"):
+            try:
+                tela = velata(carica_foto(el.get("foto_nel_testo") or el["immagine"], blu), (W, alt), blu)
+            except Exception as e:
+                print(f"  (foto di sfondo non caricata, card senza velo: {e})")
         d = ImageDraw.Draw(tela)
         occhiello(d, occ, giallo, giallo, alto)
         if articolo:

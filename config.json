@@ -18,6 +18,7 @@
   "riga_card_foto_protetta": "La foto e la storia completa sono su Substack · link in bio",
   "riga_card_senza_foto": "La nota completa è su Substack · link in bio",
   "riga_card_articolo": "L’articolo completo è su Substack · link in bio",
+  "card_velata": {"attiva": true, "foto": 0.3, "sfocatura": 0},
   "piede_foto": "Continua su Substack · link in bio",
   "piede_storia": "Leggi il post · link in bio",
   "occhiello_nota": "NOTA DEL GIORNO",
