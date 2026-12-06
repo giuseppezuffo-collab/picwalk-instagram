@@ -2,11 +2,15 @@ name: Instagram
 
 # Substack non risponde ai server di GitHub: il post lo prepara il Mac («serata»)
 # e lo carica in media/prossimo.json (il reel della settimana in media/reel.json).
-# Questo flusso parte da lì e li pubblica.
+# Questo flusso parte da lì e li pubblica. Ogni sera alle 21 UTC (le 22 in inverno,
+# le 23 d'estate) ripassa per la storia di riserva: esce solo se Giuseppe non ha
+# pubblicato la sua dopo il post.
 on:
   push:
     branches: [main]
     paths: ["media/prossimo.json", "media/reel.json"]
+  schedule:
+    - cron: "0 21 * * *"
   workflow_dispatch:
     inputs:
       prova_reel:
@@ -50,7 +54,7 @@ jobs:
         if: ${{ !inputs.prova_reel }}
         run: python picwalk_ig.py pubblica
 
-      - name: Storia (se manca)
+      - name: Storia (di riserva, in serata)
         if: ${{ !inputs.prova_reel }}
         run: python picwalk_ig.py storia
 

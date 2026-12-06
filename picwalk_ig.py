@@ -1045,17 +1045,50 @@ def _pubblica_storia(ig_id: str, token: str, immagine: str) -> str | None:
         return None
 
 
+def modo_storie() -> str:
+    """subito = la storia esce con il post; riserva = esce in serata solo se non ne hai fatta
+    una tua dall'app (con lo sticker del link); spenta = mai."""
+    return CONF.get("storie", {}).get("modo", "subito")
+
+
+def storia_tua(ig_id: str, token: str, dopo: dt.datetime) -> bool | None:
+    """True se dopo il post sul profilo è uscita una storia (fatta dall'app: quelle automatiche
+    in modalità riserva escono dopo). None se le storie attive non si possono leggere."""
+    try:
+        storie = ig("GET", f"{ig_id}/stories", token, fields="id,timestamp").get("data", [])
+    except ErroreIG as e:
+        print(f"⚠ Non riesco a leggere le storie attive: {e}")
+        return None
+    orari = [da_iso(re.sub(r"([+-]\d\d)(\d\d)$", r"\1:\2", x["timestamp"])) for x in storie if x.get("timestamp")]
+    return any(o >= dopo for o in orari)
+
+
 def cmd_storia() -> None:
-    """Recupero: pubblica la storia del post di oggi se manca (immagine «-storia.jpg» già in media/)."""
+    """La storia del post di oggi, se manca (immagine «-storia.jpg» già in media/). In modalità
+    «riserva» si decide in serata, dall'ora storie.dalle: se dopo il post hai pubblicato una
+    storia tua non esce niente, altrimenti esce quella automatica."""
+    modo = modo_storie()
     stato = leggi_json(STATO, {"pubblicati": []})
-    if not stato["pubblicati"]:
+    if not stato["pubblicati"] or modo == "spenta":
         return
     v = stato["pubblicati"][-1]
     immagine = v["immagine"][:-4] + "-storia.jpg"
-    oggi = ora_utc().astimezone(ROMA).date()
-    if v.get("storia_id") or da_iso(v["pubblicato"]).astimezone(ROMA).date() != oggi or not (BASE / immagine).exists():
+    adesso = ora_utc()
+    if v.get("storia_id") or v.get("storia_tua") or da_iso(v["pubblicato"]).astimezone(ROMA).date() \
+            != adesso.astimezone(ROMA).date() or not (BASE / immagine).exists():
+        return
+    if modo == "riserva" and (adesso.astimezone(ROMA).hour < CONF["storie"].get("dalle", 21)
+                              or adesso - da_iso(v["pubblicato"]) < dt.timedelta(hours=1)):
+        print("Storia di riserva: si decide in serata, se non avrai pubblicato la tua.")
         return
     token, io_ = token_valido()
+    if modo == "riserva":
+        if storia_tua(io_["user_id"], token, da_iso(v["pubblicato"])):
+            v["storia_tua"] = True
+            scrivi_json(STATO, stato)
+            print("✓ Dopo il post hai pubblicato una storia tua: niente storia automatica.")
+            return
+        print("Nessuna storia tua dopo il post: esce quella automatica.")
     v["storia_id"] = _pubblica_storia(io_["user_id"], token, immagine)
     scrivi_json(STATO, stato)
 
@@ -1079,7 +1112,7 @@ def cmd_pubblica() -> None:
         info = ig("GET", uscito["id"], token, fields="permalink")
     except ErroreIG:
         info = {}
-    storia_id = _pubblica_storia(ig_id, token, p["storia"]) if p.get("storia") else None
+    storia_id = _pubblica_storia(ig_id, token, p["storia"]) if p.get("storia") and modo_storie() == "subito" else None
     el = p["elemento"]
     stato["pubblicati"].append({
         "id": el["id"], "tipo": el["tipo"], "modo": p["modo"],

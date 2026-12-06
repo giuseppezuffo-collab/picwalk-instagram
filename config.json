@@ -20,6 +20,7 @@
   "riga_card_articolo": "L’articolo completo è su Substack · link in bio",
   "card_velata": {"attiva": true, "tutte": true, "foto": 0.3, "sfocatura": 0},
   "piede_foto": "Continua su Substack · link in bio",
+  "storie": {"modo": "riserva", "dalle": 21},
   "piede_storia": "Leggi il post · link in bio",
   "occhiello_nota": "NOTA DEL GIORNO",
   "occhiello_articolo": "L’ARTICOLO DELLA DOMENICA",
