@@ -83,6 +83,18 @@
       "media_id": "18216166762365072",
       "permalink": "https://www.instagram.com/p/Dg0O1oxDSJA/",
       "storia_id": null
+    },
+    {
+      "id": "nota-410269865",
+      "tipo": "nota",
+      "modo": "foto",
+      "aggancio": "Nella foto dell’avvoltoio di Kevin Carter quasi tutto quello che credi di sapere è sbagliato, a partire dalla bambina.",
+      "link": "https://substack.com/@picwalk/note/c-410269865?utm_source=instagram&utm_medium=social",
+      "immagine": "media/2026-12-12-nota-410269865.jpg",
+      "pubblicato": "2026-12-12T17:10:37+00:00",
+      "media_id": "18070163741513706",
+      "permalink": "https://www.instagram.com/p/Dg2zvuaJTPK/",
+      "storia_id": null
     }
   ],
   "token_rinnovato": null,
@@ -98,6 +110,17 @@
       "pubblicato": "2026-12-05T18:15:03+00:00",
       "media_id": "18152568172606018",
       "permalink": "https://www.instagram.com/reel/Dgk5gtGOTNt/"
+    },
+    {
+      "id": "nota-407582186",
+      "aggancio": "Le persone di questa foto sono state svegliate da un lampo di magnesio, dopo mezzanotte, e nessuno aveva chiesto loro il permesso.",
+      "link": "https://substack.com/@picwalk/note/c-407582186?utm_source=instagram&utm_medium=social",
+      "modo": "foto",
+      "punteggio": 19,
+      "di_prova": true,
+      "pubblicato": "2026-12-12T17:12:44+00:00",
+      "media_id": "18154282489551513",
+      "permalink": "https://www.instagram.com/reel/Dg2z8nTtnEw/"
     }
   ]
 }
