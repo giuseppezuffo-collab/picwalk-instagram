@@ -2,15 +2,13 @@ name: Instagram
 
 # Substack non risponde ai server di GitHub: il post lo prepara il Mac («serata»)
 # e lo carica in media/prossimo.json (il reel della settimana in media/reel.json).
-# Questo flusso parte da lì e li pubblica. Ogni sera alle 21 UTC (le 22 in inverno,
-# le 23 d'estate) ripassa per la storia di riserva: esce solo se Giuseppe non ha
-# pubblicato la sua dopo il post.
+# Questo flusso parte da lì e li pubblica. Poi un secondo lavoro aspetta la sera
+# (di solito le 22) e decide la storia di riserva: esce solo se Giuseppe non ha
+# pubblicato la sua dopo il post. Niente cron: su GitHub partono con ore di ritardo.
 on:
   push:
     branches: [main]
     paths: ["media/prossimo.json", "media/reel.json"]
-  schedule:
-    - cron: "0 21 * * *"
   workflow_dispatch:
     inputs:
       prova_reel:
@@ -21,14 +19,13 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: instagram
-  cancel-in-progress: false
-
 jobs:
   instagram:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    concurrency:
+      group: instagram
+      cancel-in-progress: false
     env:
       IG_TOKEN: ${{ secrets.IG_TOKEN }}
       CHIAVE: ${{ secrets.CHIAVE }}
@@ -54,7 +51,7 @@ jobs:
         if: ${{ !inputs.prova_reel }}
         run: python picwalk_ig.py pubblica
 
-      - name: Storia (di riserva, in serata)
+      - name: Storia (subito, se config.json lo chiede)
         if: ${{ !inputs.prova_reel }}
         run: python picwalk_ig.py storia
 
@@ -67,5 +64,48 @@ jobs:
         run: |
           git add stato.json index.html storia.html media segreti
           git diff --cached --quiet || git commit -m "Instagram: stato del $(date +%F)"
+          git pull --rebase --quiet
+          git push
+
+  storia-riserva:
+    needs: instagram
+    if: ${{ !inputs.prova_reel }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    concurrency:
+      group: storia-riserva
+      cancel-in-progress: false
+    env:
+      IG_TOKEN: ${{ secrets.IG_TOKEN }}
+      CHIAVE: ${{ secrets.CHIAVE }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Installa Pillow
+        run: pip install --quiet Pillow==11.3.0
+
+      - name: Quanto aspettare
+        id: attesa
+        run: echo "secondi=$(python picwalk_ig.py storia-attesa)" >> "$GITHUB_OUTPUT"
+
+      - name: Aspetta la sera
+        if: ${{ steps.attesa.outputs.secondi != 'no' }}
+        run: sleep ${{ steps.attesa.outputs.secondi }}
+
+      - name: Storia di riserva
+        if: ${{ steps.attesa.outputs.secondi != 'no' }}
+        run: |
+          git config user.name "picwalk-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git pull --rebase --quiet
+          python picwalk_ig.py storia
+          git add stato.json
+          git diff --cached --quiet || git commit -m "Instagram: storia del $(date +%F)"
           git pull --rebase --quiet
           git push

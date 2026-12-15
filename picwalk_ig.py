@@ -1063,33 +1063,55 @@ def storia_tua(ig_id: str, token: str, dopo: dt.datetime) -> bool | None:
     return any(o >= dopo for o in orari)
 
 
-def cmd_storia() -> None:
-    """La storia del post di oggi, se manca (immagine «-storia.jpg» già in media/). In modalità
-    «riserva» si decide in serata, dall'ora storie.dalle: se dopo il post hai pubblicato una
-    storia tua non esce niente, altrimenti esce quella automatica."""
-    modo = modo_storie()
-    stato = leggi_json(STATO, {"pubblicati": []})
-    if not stato["pubblicati"] or modo == "spenta":
-        return
+def momento_riserva(v: dict) -> dt.datetime:
+    """Quando si decide la storia di riserva: alle storie.dalle (ora di Roma) del giorno del
+    post, ma almeno un'ora dopo il post e al massimo cinque ore dopo (GitHub non aspetta di più)."""
+    pub = da_iso(v["pubblicato"])
+    sera = pub.astimezone(ROMA).replace(hour=CONF.get("storie", {}).get("dalle", 22), minute=0, second=0, microsecond=0)
+    return min(max(sera, pub + dt.timedelta(hours=1)), pub + dt.timedelta(hours=5))
+
+
+def _storia_da_decidere(stato: dict) -> dict | None:
+    """L'ultimo post, se è delle ultime 12 ore e per la sua storia non è ancora deciso niente."""
+    if modo_storie() == "spenta" or not stato["pubblicati"]:
+        return None
     v = stato["pubblicati"][-1]
-    immagine = v["immagine"][:-4] + "-storia.jpg"
-    adesso = ora_utc()
-    if v.get("storia_id") or v.get("storia_tua") or da_iso(v["pubblicato"]).astimezone(ROMA).date() \
-            != adesso.astimezone(ROMA).date() or not (BASE / immagine).exists():
+    if v.get("storia_id") or v.get("storia_tua") or ora_utc() - da_iso(v["pubblicato"]) > dt.timedelta(hours=12):
+        return None
+    return v if (BASE / (v["immagine"][:-4] + "-storia.jpg")).exists() else None
+
+
+def cmd_storia_attesa() -> None:
+    """Per GitHub: quanti secondi aspettare prima di decidere la storia di riserva («no» se non serve)."""
+    v = _storia_da_decidere(leggi_json(STATO, {"pubblicati": []}))
+    if not v or modo_storie() != "riserva":
+        print("no")
         return
-    if modo == "riserva" and (adesso.astimezone(ROMA).hour < CONF["storie"].get("dalle", 21)
-                              or adesso - da_iso(v["pubblicato"]) < dt.timedelta(hours=1)):
-        print("Storia di riserva: si decide in serata, se non avrai pubblicato la tua.")
+    print(max(0, int((momento_riserva(v) - ora_utc()).total_seconds())))
+
+
+def cmd_storia() -> None:
+    """La storia dell'ultimo post, se manca (immagine «-storia.jpg» già in media/). In modalità
+    «riserva» si decide in serata (vedi momento_riserva): se dopo il post hai pubblicato una
+    storia tua non esce niente, altrimenti esce quella automatica."""
+    stato = leggi_json(STATO, {"pubblicati": []})
+    v = _storia_da_decidere(stato)
+    if not v:
+        return
+    riserva = modo_storie() == "riserva"
+    if riserva and ora_utc() < momento_riserva(v) - dt.timedelta(minutes=2):
+        print(f"Storia di riserva: si decide alle {momento_riserva(v).astimezone(ROMA):%H:%M}, "
+              "se non avrai pubblicato la tua.")
         return
     token, io_ = token_valido()
-    if modo == "riserva":
+    if riserva:
         if storia_tua(io_["user_id"], token, da_iso(v["pubblicato"])):
             v["storia_tua"] = True
             scrivi_json(STATO, stato)
             print("✓ Dopo il post hai pubblicato una storia tua: niente storia automatica.")
             return
         print("Nessuna storia tua dopo il post: esce quella automatica.")
-    v["storia_id"] = _pubblica_storia(io_["user_id"], token, immagine)
+    v["storia_id"] = _pubblica_storia(io_["user_id"], token, v["immagine"][:-4] + "-storia.jpg")
     scrivi_json(STATO, stato)
 
 
@@ -1497,6 +1519,8 @@ if __name__ == "__main__":
         cmd_rinnova()
     elif comando == "storia":
         cmd_storia()
+    elif comando == "storia-attesa":
+        cmd_storia_attesa()
     elif comando == "serata":
         cmd_serata(subito="--subito" in args)
     elif comando == "reel":
