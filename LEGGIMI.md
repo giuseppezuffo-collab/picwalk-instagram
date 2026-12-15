@@ -2,8 +2,8 @@
 
 Ogni giorno, la sera:
 
-1. **sul Mac**, ogni 15 minuti dalle 18 in poi, `picwalk_ig.py serata` legge le note pubblicate su Substack (API pubblica) e gli articoli (feed RSS), sceglie **un** post (l'articolo della domenica se è appena uscito, altrimenti la nota più recente delle ultime 36 ore), prepara l'immagine 4:5 (aggancio + foto, oppure card tipografica se il testo nomina un autore di `autori_protetti.txt` o se manca la foto) e la didascalia (testo della nota + invito + 5 hashtag), e li carica su GitHub;
-2. **su GitHub Actions**, l'arrivo di `media/prossimo.json` avvia la pubblicazione su @picwalk.play con l'API ufficiale di Instagram e aggiorna la pagina dei link (`index.html`, servita da GitHub Pages) che va nella bio.
+1. **sul Mac**, ogni 15 minuti dalle 12:15 in poi (`prepara_dalle` in `config.json`: basta che il Mac sia acceso un momento nel pomeriggio), `picwalk_ig.py serata` legge le note pubblicate su Substack (API pubblica) e gli articoli (feed RSS), sceglie **un** post (l'articolo della domenica se è appena uscito, altrimenti la nota più recente delle ultime 36 ore), prepara l'immagine 4:5 (aggancio + foto, oppure card tipografica se il testo nomina un autore di `autori_protetti.txt` o se manca la foto) e la didascalia (testo della nota + invito + 5 hashtag), e li carica su GitHub con l'ora di uscita, le 18 (`ora_sera`);
+2. **su GitHub Actions**, l'arrivo di `media/prossimo.json` avvia il flusso, che aspetta l'ora di uscita (ogni due minuti ricontrolla la coda, al massimo 5 ore e 50) e poi pubblica su @picwalk.play con l'API ufficiale di Instagram e aggiorna la pagina dei link (`index.html`, servita da GitHub Pages) che va nella bio.
 
 **Storie.** La storia buona è quella che fai tu dall'app, condividendo il post e aggiungendo lo sticker del link: l'API non permette lo sticker, e una storia pubblicata non si può più modificare. Il link da incollare è sulla pagina <https://link.picwalk.net/storia.html> (da salvare sulla schermata Home del telefono), con il bottone «Copia». La storia automatica 9:16 è **di riserva**: dopo aver pubblicato il post, GitHub aspetta le 22 (almeno un'ora dopo il post, al massimo cinque) e guarda le storie attive del profilo; se dopo il post ne hai pubblicata una non fa niente, altrimenti pubblica la sua. (Fino al 15/12/26 c'era un cron di GitHub alle 21 UTC, ma partiva con 5–18 ore di ritardo e la storia di riserva non è mai uscita.) In `config.json` → `storie`: `modo` è `riserva`, `subito` (la storia esce insieme al post, come all'inizio) o `spenta`; `dalle` è l'ora di Roma da cui si decide.
 
@@ -62,7 +62,7 @@ Nel Terminale, dalla cartella del progetto (la chiave SSH per il push è `~/.ssh
 sh mac/installa.sh
 ```
 
-Registro: `~/Library/Logs/picwalk-instagram.log`. Per pubblicare subito, senza aspettare le 18: `python3 picwalk_ig.py serata --subito`.
+Registro: `~/Library/Logs/picwalk-instagram.log`. Per pubblicare subito, senza aspettare le 18: `python3 picwalk_ig.py serata --subito` (funziona anche se il post è già in coda: GitHub se ne accorge entro due minuti).
 
 ## Uso quotidiano
 Niente. Quando serve:

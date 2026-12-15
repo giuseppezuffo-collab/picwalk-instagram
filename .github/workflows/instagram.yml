@@ -2,7 +2,8 @@ name: Instagram
 
 # Substack non risponde ai server di GitHub: il post lo prepara il Mac («serata»)
 # e lo carica in media/prossimo.json (il reel della settimana in media/reel.json).
-# Questo flusso parte da lì e li pubblica. Poi un secondo lavoro aspetta la sera
+# Questo flusso parte da lì, aspetta l'ora di uscita scritta nel file («pubblica_dalle»,
+# di solito le 18: il Mac li prepara già dalle 12:15) e li pubblica. Poi un secondo lavoro aspetta la sera
 # (di solito le 22) e decide la storia di riserva: esce solo se Giuseppe non ha
 # pubblicato la sua dopo il post. Niente cron: su GitHub partono con ore di ritardo.
 on:
@@ -22,7 +23,7 @@ permissions:
 jobs:
   instagram:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 360
     concurrency:
       group: instagram
       cancel-in-progress: false
@@ -46,6 +47,21 @@ jobs:
 
       - name: Controlla il token
         run: python picwalk_ig.py rinnova
+
+      # ogni due minuti riprende la coda da GitHub: se nel frattempo il Mac ha anticipato
+      # l'uscita («serata --subito») o il post è già uscito, se ne accorge
+      - name: Aspetta l'ora di uscita
+        if: ${{ !inputs.prova_reel }}
+        run: |
+          fine=$(( $(date +%s) + 21000 ))  # al massimo 5 ore e 50: poi pubblica comunque
+          while true; do
+            git pull --rebase --autostash --quiet || true
+            s=$(python picwalk_ig.py attesa-post || echo 0)
+            [ "$s" -le 0 ] && break
+            [ "$(date +%s)" -ge "$fine" ] && break
+            echo "Esce tra $((s / 60)) minuti"
+            sleep $(( s < 120 ? s : 120 ))
+          done
 
       - name: Pubblica su Instagram
         if: ${{ !inputs.prova_reel }}

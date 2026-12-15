@@ -6,7 +6,8 @@ Trasforma le note e gli articoli pubblicati su Substack in post Instagram
 (immagine 4:5 + didascalia) e li pubblica con l'API ufficiale di Instagram
 («Instagram API»). Substack non risponde ai server di GitHub, quindi il lavoro è diviso:
 il Mac legge Substack e prepara il post («serata», ogni 15 minuti con launchd),
-GitHub Actions lo pubblica appena riceve media/prossimo.json.
+GitHub Actions lo riceve in media/prossimo.json e lo pubblica all'ora scritta lì
+(«pubblica_dalle», le 18: il Mac lo prepara già dalle 12:15).
 
 Comandi:
   python3 picwalk_ig.py anteprima [N]  immagini e didascalie dell'ultimo articolo
@@ -902,14 +903,22 @@ def _git(*argomenti: str) -> str:
     return r.stdout.strip()
 
 
+def _ora_del_giorno(quando: dt.datetime, hhmm: str) -> dt.datetime:
+    h, m = (int(x) for x in str(hhmm).split(":")) if ":" in str(hhmm) else (int(hhmm), 0)
+    return quando.astimezone(ROMA).replace(hour=h, minute=m, second=0, microsecond=0)
+
+
 def cmd_serata(subito: bool = False) -> None:
-    """Sul Mac, ogni 15 minuti: dall'ora di «ora_sera» prepara il post del giorno (e, dal giorno
-    dei reel, il reel della settimana) e lo carica su GitHub; il push di media/prossimo.json
-    o di media/reel.json avvia la pubblicazione. Al massimo un post al giorno e un reel a settimana."""
+    """Sul Mac, ogni 15 minuti: da «prepara_dalle» prepara il post del giorno (e, dal giorno
+    dei reel, il reel della settimana) e lo carica su GitHub con l'ora di uscita («ora_sera»);
+    il push di media/prossimo.json o di media/reel.json avvia GitHub, che aspetta quell'ora e
+    pubblica. Così basta che il Mac sia acceso un momento nel pomeriggio. Con --subito il post
+    esce appena pronto. Al massimo un post al giorno e un reel a settimana."""
     adesso = ora_utc().astimezone(ROMA)
     oggi, settimana = adesso.date().isoformat(), _settimana(adesso)
-    if not subito and adesso.hour < CONF.get("ora_sera", 18):
+    if not subito and adesso < _ora_del_giorno(adesso, CONF.get("prepara_dalle", CONF.get("ora_sera", 18))):
         return
+    uscita = (adesso if subito else _ora_del_giorno(adesso, CONF.get("ora_sera", 18))).isoformat(timespec="seconds")
     fare_post = subito or _segno(SEGNO_SERATA) != oggi
     fare_reel = _reel_in_programma(adesso) and _segno(SEGNO_REEL) != settimana
     if not (fare_post or fare_reel):
@@ -922,21 +931,33 @@ def cmd_serata(subito: bool = False) -> None:
             PROSSIMO.unlink()  # un eventuale avanzo di un giro non riuscito
         cmd_prepara()
         post = PROSSIMO.exists()
-        if not post:
+        if post:
+            scrivi_json(PROSSIMO, {**leggi_json(PROSSIMO, {}), "pubblica_dalle": uscita})
+        else:
             _git("checkout", "--", "media")
     if fare_reel:
         reel = cmd_prepara_reel()
+        if reel:
+            scrivi_json(REEL, {**leggi_json(REEL, {}), "pubblica_dalle": uscita})
     if post or reel:
         _git("add", "media")
         cosa = " e ".join(n for n, fatto in (("post", post), ("reel", reel)) if fatto)
         _git("commit", "--quiet", "-m", f"Instagram: {cosa} del {oggi}")
         _git("push", "--quiet")
-        print("✓ Caricato su GitHub: la pubblicazione su Instagram parte da lì.")
+        print(f"✓ Caricato su GitHub: esce su Instagram dalle {da_iso(uscita):%H:%M}.")
     stato = leggi_json(STATO, {"pubblicati": []})
     if post or any(da_iso(x["pubblicato"]).astimezone(ROMA).date().isoformat() == oggi for x in stato["pubblicati"]):
         SEGNO_SERATA.write_text(oggi)
     if fare_reel and (reel or REEL.exists() or _reel_della_settimana(stato, adesso)):
         SEGNO_REEL.write_text(settimana)
+
+
+def cmd_attesa_post() -> None:
+    """Per GitHub: secondi da aspettare prima di pubblicare quello che è in coda (0 = subito).
+    Il flusso smette comunque di aspettare dopo 5 ore e 50: un lavoro di GitHub dura al massimo 6 ore."""
+    ore = [da_iso(x["pubblica_dalle"]) for x in (leggi_json(PROSSIMO, {}), leggi_json(REEL, {}))
+           if x.get("pubblica_dalle")]
+    print(max(0, int((max(ore) - ora_utc()).total_seconds())) if ore else 0)
 
 
 def cmd_rinnova() -> None:
@@ -1121,6 +1142,10 @@ def cmd_pubblica() -> None:
         return
     p = leggi_json(PROSSIMO, {})
     stato = leggi_json(STATO, {"pubblicati": []})
+    if p["elemento"]["id"] in {x["id"] for x in stato["pubblicati"]}:
+        print(f"{p['elemento']['id']} è già uscito: non lo ripubblico.")
+        PROSSIMO.unlink()
+        return
     token, io_ = token_valido()
     token = forse_rinnova(token, stato)
     ig_id = io_["user_id"]
@@ -1521,6 +1546,8 @@ if __name__ == "__main__":
         cmd_storia()
     elif comando == "storia-attesa":
         cmd_storia_attesa()
+    elif comando == "attesa-post":
+        cmd_attesa_post()
     elif comando == "serata":
         cmd_serata(subito="--subito" in args)
     elif comando == "reel":
