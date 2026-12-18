@@ -169,7 +169,8 @@
       "pubblicato": "2026-12-18T17:00:15+00:00",
       "media_id": "18087417683379517",
       "permalink": "https://www.instagram.com/p/DhGPU3ax9xv/",
-      "storia_id": null
+      "storia_id": null,
+      "storia_tua": true
     }
   ],
   "token_rinnovato": null,
