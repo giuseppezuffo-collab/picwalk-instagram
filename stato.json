@@ -171,6 +171,18 @@
       "permalink": "https://www.instagram.com/p/DhGPU3ax9xv/",
       "storia_id": null,
       "storia_tua": true
+    },
+    {
+      "id": "nota-416278670",
+      "tipo": "nota",
+      "modo": "foto",
+      "aggancio": "Se sei quello che di solito fa le foto di Natale, avrai notato che in quei ricordi non ci sei mai…",
+      "link": "https://substack.com/@picwalk/note/c-416278670?utm_source=instagram&utm_medium=social",
+      "immagine": "media/2026-12-19-nota-416278670.jpg",
+      "pubblicato": "2026-12-19T17:00:08+00:00",
+      "media_id": "18196092490408709",
+      "permalink": "https://www.instagram.com/p/DhI0HZzNZIH/",
+      "storia_id": null
     }
   ],
   "token_rinnovato": null,
@@ -197,6 +209,17 @@
       "pubblicato": "2026-12-12T17:12:44+00:00",
       "media_id": "18154282489551513",
       "permalink": "https://www.instagram.com/reel/Dg2z8nTtnEw/"
+    },
+    {
+      "id": "nota-413608548",
+      "aggancio": "ISO 3200, f/2, 1/30. Con questi tre numeri fotografi un viso alla luce di una candela sola.",
+      "link": "https://substack.com/@picwalk/note/c-413608548?utm_source=instagram&utm_medium=social",
+      "modo": "foto",
+      "punteggio": 12,
+      "di_prova": true,
+      "pubblicato": "2026-12-19T17:01:33+00:00",
+      "media_id": "18137788111774915",
+      "permalink": "https://www.instagram.com/reel/DhI0Oq_NG7R/"
     }
   ]
 }
