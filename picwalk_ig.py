@@ -897,7 +897,15 @@ def carica_video(ig_id: str, token: str, video: Path, **param) -> str:
 # ───────────────────────── comandi ─────────────────────────
 
 def _git(*argomenti: str) -> str:
-    r = subprocess.run(["git", "-C", str(BASE), *argomenti], capture_output=True, text=True)
+    # con un limite di tempo: il 21/12/26 un «git pull» rimasto appeso dopo lo stop del Mac
+    # ha bloccato il giro per 8 ore (e launchd non ne avvia un altro finché quello è vivo)
+    ambiente = {**os.environ, "GIT_SSH_COMMAND": "ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4",
+                "GIT_TERMINAL_PROMPT": "0"}
+    try:
+        r = subprocess.run(["git", "-C", str(BASE), *argomenti], capture_output=True, text=True,
+                           timeout=180, env=ambiente)
+    except subprocess.TimeoutExpired:
+        raise SystemExit(f"git {' '.join(argomenti)}: nessuna risposta in 3 minuti, riprovo al prossimo giro.")
     if r.returncode != 0:
         raise SystemExit(f"git {' '.join(argomenti)}: {r.stderr.strip()}")
     return r.stdout.strip()
