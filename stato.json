@@ -262,6 +262,18 @@
       "permalink": "https://www.instagram.com/p/DhYQ4s9BMf2/",
       "storia_id": null,
       "storia_tua": true
+    },
+    {
+      "id": "nota-421978559",
+      "tipo": "nota",
+      "modo": "foto",
+      "aggancio": "Vuoi vedere la tua strada a testa in giù sul muro di camera? Oscura la finestra e fai un foro da un centimetro.",
+      "link": "https://substack.com/@picwalk/note/c-421978559?utm_source=instagram&utm_medium=social",
+      "immagine": "media/2026-12-26-nota-421978559.jpg",
+      "pubblicato": "2026-12-26T17:00:11+00:00",
+      "media_id": "17996305521115552",
+      "permalink": "https://www.instagram.com/p/Dha1ronNx6_/",
+      "storia_id": null
     }
   ],
   "token_rinnovato": null,
@@ -299,6 +311,17 @@
       "pubblicato": "2026-12-19T17:01:33+00:00",
       "media_id": "18137788111774915",
       "permalink": "https://www.instagram.com/reel/DhI0Oq_NG7R/"
+    },
+    {
+      "id": "nota-421255836",
+      "aggancio": "Pare che Mario Giacomelli stesse risparmiando per un motorino. Poi, la vigilia di Natale, comprò una macchina fotografica.",
+      "link": "https://substack.com/@picwalk/note/c-421255836?utm_source=instagram&utm_medium=social",
+      "modo": "card",
+      "punteggio": 16,
+      "di_prova": true,
+      "pubblicato": "2026-12-26T17:02:11+00:00",
+      "media_id": "17917518516666998",
+      "permalink": "https://www.instagram.com/reel/Dha13WRtfwe/"
     }
   ]
 }
