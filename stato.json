@@ -353,6 +353,18 @@
       "permalink": "https://www.instagram.com/p/DhqSdDVNmho/",
       "storia_id": null,
       "storia_tua": true
+    },
+    {
+      "id": "nota-428213568",
+      "tipo": "nota",
+      "modo": "foto",
+      "aggancio": "Ci sono delle foto rovinate dal sole, in cui il sole non si vede.",
+      "link": "https://substack.com/@picwalk/note/c-428213568?utm_source=instagram&utm_medium=social",
+      "immagine": "media/2027-01-02-nota-428213568.jpg",
+      "pubblicato": "2027-01-02T17:00:11+00:00",
+      "media_id": "17919651843566555",
+      "permalink": "https://www.instagram.com/p/Dhs3P3JB1Uu/",
+      "storia_id": null
     }
   ],
   "token_rinnovato": null,
@@ -401,6 +413,17 @@
       "pubblicato": "2026-12-26T17:02:11+00:00",
       "media_id": "17917518516666998",
       "permalink": "https://www.instagram.com/reel/Dha13WRtfwe/"
+    },
+    {
+      "id": "nota-424439506",
+      "aggancio": "Se alle sei di sera sei in strada e hai ISO 100 impostato come sensibilità, la macchina ti propone un tempo lungo, tipo 1/15.",
+      "link": "https://substack.com/@picwalk/note/c-424439506?utm_source=instagram&utm_medium=social",
+      "modo": "foto",
+      "punteggio": 19,
+      "di_prova": true,
+      "pubblicato": "2027-01-02T17:01:50+00:00",
+      "media_id": "18657752389058327",
+      "permalink": "https://www.instagram.com/reel/Dhs3ZKbt51A/"
     }
   ]
 }
